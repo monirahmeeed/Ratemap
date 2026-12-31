@@ -1,0 +1,1461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>RateMap Valuation</title>
+  <meta name="theme-color" content="#0f172a" />
+  <link href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js" defer></script>
+  <style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: #0f172a; color: #0f172a; overflow: hidden; }
+    #map { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; background: #0f172a; }
+
+    /* Floating Search Pill (Google Maps / Tailwind style) */
+    .gm-top { position: fixed; top: 14px; left: 14px; right: 14px; z-index: 950; pointer-events: none; max-width: 440px; }
+    .gm-search-pill { pointer-events: auto; display: flex; align-items: center; gap: 8px; background: rgba(255, 255, 255, 0.98); backdrop-filter: blur(12px); border: 1px solid rgba(226, 232, 240, 0.9); border-radius: 9999px; padding: 6px 8px 6px 14px; box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.25), 0 4px 10px -2px rgba(15, 23, 42, 0.12); transition: box-shadow 0.2s ease; }
+    .gm-search-pill:focus-within { box-shadow: 0 12px 28px -4px rgba(15, 23, 42, 0.32), 0 0 0 2px rgba(2, 132, 199, 0.35); }
+    .gm-search-icon { width: 18px; height: 18px; color: #64748b; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+    .gm-search-pill input { flex: 1; border: 0; outline: none; background: transparent; font-size: 14px; font-weight: 500; color: #0f172a; padding: 6px 2px; width: 100%; min-width: 0; }
+    .gm-search-pill input::placeholder { color: #94a3b8; font-weight: 400; }
+    .gm-go-btn { border: 0; border-radius: 9999px; background: #0284c7; color: #fff; font-size: 12px; font-weight: 700; padding: 8px 15px; cursor: pointer; flex-shrink: 0; box-shadow: 0 2px 6px rgba(2, 132, 199, 0.35); transition: background 0.15s; }
+    .gm-go-btn:active { background: #0369a1; transform: scale(0.97); }
+    .gm-clear-btn { border: 0; background: #f1f5f9; color: #475569; width: 24px; height: 24px; border-radius: 9999px; font-size: 13px; font-weight: 700; cursor: pointer; display: none; align-items: center; justify-content: center; flex-shrink: 0; padding: 0; }
+
+    /* Live Autocomplete Dropdown */
+    .gm-suggest { pointer-events: auto; margin-top: 8px; background: rgba(255, 255, 255, 0.98); backdrop-filter: blur(12px); border: 1px solid #e2e8f0; border-radius: 18px; box-shadow: 0 18px 36px -8px rgba(15, 23, 42, 0.3); overflow: hidden; display: none; max-height: 300px; overflow-y: auto; }
+    .gm-suggest.open { display: block; }
+    .gm-sug-item { padding: 11px 14px; border-bottom: 1px solid #f1f5f9; cursor: pointer; display: flex; align-items: flex-start; gap: 11px; transition: background 0.12s; }
+    .gm-sug-item:last-child { border-bottom: 0; }
+    .gm-sug-item:hover, .gm-sug-item:active { background: #f8fafc; }
+    .gm-sug-dot { width: 10px; height: 10px; border-radius: 9999px; margin-top: 5px; flex-shrink: 0; box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.06); }
+    .gm-sug-title { font-size: 13px; font-weight: 700; color: #0f172a; line-height: 1.3; }
+    .gm-sug-sub { font-size: 11px; color: #64748b; margin-top: 2px; line-height: 1.35; }
+
+    /* Scrollable Action Chips Row */
+    .gm-chips { pointer-events: auto; display: flex; align-items: center; gap: 7px; overflow-x: auto; padding: 10px 2px 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .gm-chips::-webkit-scrollbar { display: none; }
+    .chip { flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px; border: 1px solid rgba(255,255,255,0.65); border-radius: 9999px; background: rgba(255,255,255,0.94); backdrop-filter: blur(8px); color: #1e293b; font-size: 12px; font-weight: 700; padding: 7px 13px; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18); cursor: pointer; white-space: nowrap; transition: transform 0.12s, background 0.15s; }
+    .chip:active { transform: scale(0.96); }
+    .chip-blue { background: #2563eb; border-color: #2563eb; color: #fff; }
+    .chip-green { background: #0f9d58; border-color: #0f9d58; color: #fff; }
+    .chip-yellow { background: #facc15; border-color: #eab308; color: #0f172a; }
+    .chip-amber { background: #d97706; border-color: #d97706; color: #fff; }
+    .chip-slate { background: #0f172a; border-color: #0f172a; color: #fff; }
+    .badge-pill { flex-shrink: 0; background: rgba(15, 23, 42, 0.82); backdrop-filter: blur(8px); color: #f8fafc; font-size: 11px; font-weight: 700; padding: 7px 12px; border-radius: 9999px; white-space: nowrap; border: 1px solid rgba(255,255,255,0.14); }
+
+    /* Smooth Animated Bottom Sheet (Google Maps Card style) */
+    .drawer { position: fixed; left: 0; right: 0; bottom: 0; max-width: 480px; margin: 0 auto; max-height: 78vh; overflow-y: auto; z-index: 1050; background: #ffffff; border-radius: 24px 24px 0 0; box-shadow: 0 -12px 38px rgba(15, 23, 42, 0.34); transform: translateY(108%); transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1); display: block; }
+    .drawer.open { transform: translateY(0); }
+    .sheet-handle { width: 44px; height: 5px; background: #cbd5e1; border-radius: 9999px; margin: 10px auto 4px; }
+    .drawer-head { padding: 8px 18px 12px; border-bottom: 1px solid #f1f5f9; font-weight: 700; font-size: 15px; color: #0f172a; display: flex; justify-content: space-between; align-items: center; }
+    .close-btn { background: #f1f5f9; border: 0; width: 30px; height: 30px; border-radius: 9999px; font-size: 16px; font-weight: 700; cursor: pointer; color: #475569; display: flex; align-items: center; justify-content: center; }
+    .close-btn:active { background: #e2e8f0; }
+    .drawer-body { padding: 14px 18px 24px; }
+
+    .btn { padding: 9px 14px; border-radius: 10px; border: 0; font-size: 12px; font-weight: 700; cursor: pointer; color: #fff; background: #0f9d58; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; margin: 4px 6px 0 0; box-shadow: 0 2px 8px rgba(15, 157, 88, 0.25); }
+    .btn-blue { background: #2563eb; box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25); }
+    .btn-amber { background: #d97706; }
+    .btn-slate { background: #334155; }
+    .btn-cyan { background: #0284c7; }
+    .btn-yellow { background: #facc15; color: #0f172a; }
+    .badge-ref { background: #fef08a; color: #854d0e; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 9999px; display: inline-block; margin-left: 6px; vertical-align: middle; border: 1px solid #fde047; }
+
+    .rate-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 14px; }
+    .rate-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 11px 12px; }
+    .rate-lbl { font-size: 10px; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
+    .rate-val { font-size: 14px; font-weight: 800; color: #0f9d58; margin-top: 4px; }
+    .meta-tbl { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 14px; }
+    .meta-tbl td { padding: 8px 2px; border-bottom: 1px solid #f1f5f9; }
+    .meta-tbl td:first-child { color: #64748b; font-weight: 600; width: 40%; }
+    .meta-tbl td:last-child { color: #0f172a; font-weight: 600; text-align: right; }
+
+    /* Clean Rounded Modals */
+    .modal-backdrop { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.58); backdrop-filter: blur(4px); z-index: 1200; display: none; padding: 14px; }
+    .modal-backdrop.open { display: block; }
+    .modal { width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto; background: #fff; border-radius: 20px; margin: 20px auto 0; box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.45); }
+    .modal-head { padding: 15px 18px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; font-weight: 700; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
+    .modal-body { padding: 16px 18px 20px; }
+    label { display: block; font-size: 12px; font-weight: 700; color: #334155; margin: 10px 0 4px; }
+    input, textarea { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 13px; font-family: inherit; background: #ffffff; color: #0f172a; outline: none; transition: border-color 0.15s, box-shadow 0.15s; }
+    input:focus, textarea:focus { border-color: #0284c7; box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15); }
+    textarea { min-height: 96px; }
+
+    /* Floating Map Controls (right bottom) */
+    .layer-fab { position: fixed; right: 16px; bottom: 92px; z-index: 940; width: 48px; height: 48px; border-radius: 14px; border: 2px solid #fff; background: #0f172a; color: #fff; font-size: 11px; font-weight: 700; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.35); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .gps-fab { position: fixed; right: 16px; bottom: 26px; z-index: 940; display: flex !important; align-items: center; justify-content: center; visibility: visible !important; opacity: 1 !important; pointer-events: auto !important; width: 52px; height: 52px; border-radius: 9999px; border: 2.5px solid #ffffff; background: #0284c7; color: #ffffff; font-size: 12px; font-weight: 800; box-shadow: 0 10px 24px rgba(2, 132, 199, 0.45); cursor: pointer; }
+    .install-fab { position: fixed; left: 16px; bottom: 26px; z-index: 940; padding: 9px 15px; border-radius: 9999px; border: 1px solid rgba(255,255,255,0.28); background: #0f9d58; color: #ffffff; font-size: 12px; font-weight: 700; box-shadow: 0 8px 20px rgba(15, 157, 88, 0.38); cursor: pointer; display: none; }
+    .toast { position: fixed; bottom: 94px; left: 50%; transform: translateX(-50%); max-width: 90%; z-index: 1300; background: #0f172a; color: #fff; padding: 10px 18px; border-radius: 9999px; font-size: 12px; font-weight: 700; display: none; box-shadow: 0 10px 26px rgba(0,0,0,0.35); white-space: nowrap; }
+    .pin-icon { background: transparent; border: 0; }
+    .gps-dot-icon { background: transparent; border: 0; }
+    .blogger-hidden { display: none; }
+  
+    /* Android WebView Hardware Acceleration & Smoothness */
+    #map, .gm-top, .drawer, .layer-fab, .gps-fab { will-change: transform; transform: translateZ(0); }
+    .gm-chips { -webkit-overflow-scrolling: touch; scroll-behavior: smooth; }
+    .drawer { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+    .gm-suggest { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+    .gps-fab svg { width: 24px; height: 24px; display: block; }
+    .gps-fab.locating svg { animation: gpsPulse 0.9s infinite alternate; }
+    @keyframes gpsPulse { from { transform: scale(0.92); opacity: 0.8; } to { transform: scale(1.12); opacity: 1; } }
+  </style>
+</head>
+<body>
+<div id='map'></div>
+
+  <div class='gm-top'>
+    <div class='gm-search-pill'>
+      <span class='gm-search-icon'><svg fill='none' height='18' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round' stroke-width='2.2' viewBox='0 0 24 24' width='18'><circle cx='11' cy='11' r='8'/><line x1='21' x2='16.65' y1='21' y2='16.65'/></svg></span>
+      <input id='searchInput' oninput='onSearchInput()' onkeydown='if(event.key==="Enter"){hideSuggestions();goToSearchOrCoord();}' placeholder='Search place, mouza, name or Lat, Lng...' type='text'/>
+      <button class='gm-clear-btn' id='clearSearchBtn' onclick='clearSearchBox()' type='button'>x</button>
+      <button class='gm-go-btn' onclick='hideSuggestions();goToSearchOrCoord();' type='button'>Go</button>
+    </div>
+    <div class='gm-suggest' id='suggestBox'></div>
+    <div class='gm-chips'>
+      <input accept='.pdf,.docx,.doc,.txt,.csv,.md,.json' id='directReportFile' onchange='handleReportFile(event)' style='display:none;' type='file'/>
+      <button class='chip chip-blue' onclick='triggerDirectReportUpload()' type='button'>Upload</button>
+      <button class='chip chip-green' onclick='openModal("rateModal")' type='button'>+ Rate</button>
+      <button class='chip chip-yellow' onclick='openModal("refRateModal")' type='button'>Ref Rate</button>
+      <button class='chip chip-amber' id='syncBtn' onclick='syncGoogleSheet()' type='button'>Sync</button>
+      <button class='chip chip-slate' onclick='toggleDrawer()' type='button'>Details</button>
+      <button class='chip' onclick='openModal("webhookModal")' type='button'>Webhook</button>
+      <span class='badge-pill' id='pinBadge'>0 Pins</span>
+      <span class='badge-pill' id='queueBadge'>Pending: 0</span>
+    </div>
+  </div>
+
+  <div class='drawer' id='detailDrawer'>
+    <div class='sheet-handle'></div>
+    <div class='drawer-head'>
+      <span>Pin Details &amp; Rates</span>
+      <button class='close-btn' onclick='toggleDrawer()' type='button'>x</button>
+    </div>
+    <div class='drawer-body' id='detailContent'>
+      <div style='color:#64748b;font-size:13px;'>Map-er je kono pin-e click korun—rate, area ar valuation details ekhane dekhabe.</div>
+    </div>
+  </div>
+
+  <div class='modal-backdrop' id='rateModal'>
+    <div class='modal'>
+      <div class='modal-head'>
+        <span>Add New Rate &amp; Pin</span>
+        <button class='close-btn' onclick='closeModal("rateModal")' type='button'>x</button>
+      </div>
+      <form class='modal-body' onsubmit='submitRateForm(event)'>
+        <label>Name / Schedule</label><input id='rName' required='required' type='text'/>
+        <label>Report Number</label><input id='rReport' placeholder='e.g. CEI/VL/2026/807' type='text'/>
+        <label>Bank Name</label><input id='rBank' placeholder='e.g. BRAC Bank PLC' type='text'/>
+        <label>Date</label><input id='rDate' type='text' value='22.12.2026'/>
+        <label>Location / Mouza</label><input id='rLocation' type='text'/>
+        <label>Land Area (Decimal)</label><input id='rArea' type='text'/>
+        <label>Rate per Decimal (Tk.)</label><input id='rRate' type='text'/>
+        <label>Present Market Value (Tk.)</label><input id='rMarketVal' type='text'/>
+        <label>Flat Area (sft) &amp; Rate/sft</label><input id='rFlatInfo' placeholder='e.g. 1250 sft @ 6500/sft' type='text'/>
+        <label>Flat Price (Tk.)</label><input id='rFlatPrice' type='text'/>
+        <label>Latitude</label><input id='rLat' required='required' type='text'/>
+        <label>Longitude</label><input id='rLng' required='required' type='text'/>
+        <div style='margin-top:12px;text-align:right;'>
+          <button class='btn btn-slate' onclick='closeModal("rateModal")' type='button'>Cancel</button>
+          <button class='btn' type='submit'>Save &amp; Pin</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class='modal-backdrop' id='refRateModal'>
+    <div class='modal'>
+      <div class='modal-head'>
+        <span>Add Reference Rate (Yellow Pin)</span>
+        <button class='close-btn' onclick='closeModal("refRateModal")' type='button'>x</button>
+      </div>
+      <form class='modal-body' onsubmit='submitRefRateForm(event)'>
+        <label>Rate per Decimal (Tk.)</label>
+        <input id='refRateVal' placeholder='e.g. 2500000' required='required' type='text'/>
+        <label>GPS Coordinate (Lat, Lng)</label>
+        <div style='display:flex;gap:6px;align-items:center;'>
+          <input id='refCoord' placeholder='e.g. 23.810300, 90.412500' required='required' style='flex:1;' type='text'/>
+          <button class='btn btn-cyan' onclick='fillRefCurrentGPS()' style='margin:0;white-space:nowrap;' type='button'>Get Current GPS</button>
+        </div>
+        <label>Reference Rate (Optional)</label>
+        <input id='refNote' placeholder='e.g. Local market inquiry / verbal rate' type='text'/>
+        <div style='margin-top:12px;text-align:right;'>
+          <button class='btn btn-slate' onclick='closeModal("refRateModal")' type='button'>Cancel</button>
+          <button class='btn btn-yellow' type='submit'>Save Reference Rate</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class='modal-backdrop' id='editModal'>
+    <div class='modal'>
+      <div class='modal-head'>
+        <span>Edit Pin Details</span>
+        <button class='close-btn' onclick='closeModal("editModal")' type='button'>x</button>
+      </div>
+      <form class='modal-body' onsubmit='submitEditForm(event)'>
+        <label>Name / Schedule</label><input id='eName' required='required' type='text'/>
+        <label>Report Number</label><input id='eReport' placeholder='e.g. CEI/VL/2026/807' type='text'/>
+        <label>Bank Name</label><input id='eBank' placeholder='e.g. BRAC Bank PLC' type='text'/>
+        <label>Date</label><input id='eDate' type='text'/>
+        <label>Location / Mouza</label><input id='eLocation' type='text'/>
+        <label>Land Area (Decimal)</label><input id='eArea' type='text'/>
+        <label>Rate per Decimal (Tk.)</label><input id='eRate' type='text'/>
+        <label>Present Market Value (Tk.)</label><input id='eMarketVal' type='text'/>
+        <label>Flat Area (sft) &amp; Rate/sft</label><input id='eFlatInfo' placeholder='e.g. 1250 sft @ 6500/sft' type='text'/>
+        <label>Flat Price (Tk.)</label><input id='eFlatPrice' type='text'/>
+        <label>Latitude</label><input id='eLat' required='required' type='text'/>
+        <label>Longitude</label><input id='eLng' required='required' type='text'/>
+        <div style='margin-top:12px;text-align:right;'>
+          <button class='btn btn-slate' onclick='closeModal("editModal")' type='button'>Cancel</button>
+          <button class='btn btn-blue' type='submit'>Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class='modal-backdrop' id='webhookModal'>
+    <div class='modal'>
+      <div class='modal-head'>
+        <span>Google Apps Script Sync Webhook</span>
+        <button class='close-btn' onclick='closeModal("webhookModal")' type='button'>x</button>
+      </div>
+      <div class='modal-body'>
+        <label>Apps Script Web App URL</label>
+        <input id='webhookUrl' placeholder='https://script.google.com/macros/s/.../exec' type='text'/>
+        <div style='margin-top:12px;text-align:right;'>
+          <button class='btn btn-slate' onclick='exportCsv()' type='button'>Export CSV</button>
+          <button class='btn' onclick='saveWebhookUrl()' type='button'>Save URL</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <button class='install-fab' id='installBtn' onclick='triggerInstallApp()' type='button'>Install App</button>
+  <button class='layer-fab' id='layerBtn' onclick='toggleMapLayer()' title='Switch Satellite/Street' type='button'>Map</button>
+  <button class='gps-fab' id='gpsBtn' onclick='locateUserGPS()' title='Current GPS Location' aria-label='Current GPS Location' type='button'><svg fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg></button>
+  <div class='toast' id='toast'></div>
+  <script>
+var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
+    var REPORT_SHEET_NAME = 'land value with Report Reference';
+    var REF_SHEET_NAME = 'Unauthorised reference';
+    var STORAGE_KEY = 'land_val_records_v39';
+    var QUEUE_KEY = 'land_val_pending_sync_v39';
+    var WEBHOOK_KEY = 'land_val_webhook_v39';
+    var DEFAULT_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbz6c478mGqpW_caT-PUgOaLXWUpSuoWfg7BNcCSc7wF1jtDwP76789Vzn5XWQY1BdEG/exec';
+
+    var LOCAL_AREA_ZOOM = 18;
+    var MIN_AREA_ZOOM = 1;
+    var MAX_AREA_ZOOM = 24;
+
+    var map = null, markersLayer = null, gpsLayer = null, markerRefs = [], records = [], pendingQueue = [], lastBounds = null, hasLoadedSheet = false, sheetTimer = null, currentDetailRec = null;
+
+    function showToast(msg) {
+      var t = document.getElementById('toast');
+      if (!t) return;
+      t.innerHTML = msg;
+      t.style.display = 'block';
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(function() { t.style.display = 'none'; }, 3500);
+    }
+    function parseNum(v) { var n = parseFloat(String(v == null ? '' : v).replace(/,/g, '')); return isNaN(n) ? null : n; }
+    function fmtNum(v) { var n = parseNum(v); return n === null ? (v || 'N/A') : n.toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+    function openModal(id) {
+      if (id === 'webhookModal') document.getElementById('webhookUrl').value = localStorage.getItem(WEBHOOK_KEY) || DEFAULT_WEBHOOK_URL;
+      document.getElementById(id).className = 'modal-backdrop open';
+    }
+    function closeModal(id) { document.getElementById(id).className = 'modal-backdrop'; }
+    function toggleDrawer() {
+      var d = document.getElementById('detailDrawer');
+      d.className = (d.className.indexOf('open') === -1) ? 'drawer open' : 'drawer';
+      if (map) setTimeout(function() { map.invalidateSize(); }, 150);
+    }
+    function updateBadges() {
+      var pb = document.getElementById('pinBadge');
+      var qb = document.getElementById('queueBadge');
+      if (pb) pb.innerHTML = markerRefs.length + ' Pins';
+      if (qb) qb.innerHTML = 'Pending: ' + pendingQueue.length;
+    }
+    function saveLocalState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+        localStorage.setItem(QUEUE_KEY, JSON.stringify(pendingQueue));
+      } catch (e) {}
+      updateBadges();
+    }
+    function saveWebhookUrl() {
+      var val = (document.getElementById('webhookUrl').value || '').replace(/^\s+|\s+$/g, '');
+      localStorage.setItem(WEBHOOK_KEY, val);
+      closeModal('webhookModal');
+      showToast('Webhook URL saved');
+    }
+    function createPinIcon(active, isRef) {
+      var color = active ? '#dc2626' : (isRef ? '#eab308' : '#0f9d58'), size = active ? 46 : 38;
+      var svg = '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="' + color + '" stroke="#ffffff" stroke-width="1.6"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>';
+      return L.divIcon({ className: 'pin-icon', html: svg, iconSize: [size, size], iconAnchor: [size / 2, size] });
+    }
+    function createGpsIcon() {
+      var svg = '<svg width="30" height="30" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="#2563eb" stroke="#ffffff" stroke-width="3"/></svg>';
+      return L.divIcon({ className: 'gps-dot-icon', html: svg, iconSize: [30, 30], iconAnchor: [15, 15] });
+    }
+    var activeLayerMode = 'sat', satLayerGroup = null, streetLayer = null;
+    function toggleMapLayer() {
+      if (!ensureMap()) return;
+      var btn = document.getElementById('layerBtn');
+      if (activeLayerMode === 'sat') {
+        map.removeLayer(satLayerGroup);
+        streetLayer.addTo(map);
+        activeLayerMode = 'street';
+        if (btn) btn.innerHTML = 'Sat';
+        showToast('Street Map enabled');
+      } else {
+        map.removeLayer(streetLayer);
+        satLayerGroup.addTo(map);
+        activeLayerMode = 'sat';
+        if (btn) btn.innerHTML = 'Map';
+        showToast('Satellite Map enabled');
+      }
+    }
+    function ensureMap() {
+      if (typeof L === 'undefined') {
+        showToast('Leaflet map library load hocche na');
+        return false;
+      }
+      if (!map) {
+        map = L.map('map', {
+          zoomControl: false,
+          preferCanvas: true,
+          zoomAnimation: true,
+          fadeAnimation: true,
+          markerZoomAnimation: true,
+          zoomSnap: 0.5,
+          zoomDelta: 0.5,
+          wheelPxPerZoomLevel: 120,
+          minZoom: MIN_AREA_ZOOM,
+          maxZoom: MAX_AREA_ZOOM
+        }).setView([23.8103, 90.4125], LOCAL_AREA_ZOOM);
+        var esriSatellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+          minZoom: MIN_AREA_ZOOM, maxZoom: MAX_AREA_ZOOM, maxNativeZoom: 19,
+          updateWhenIdle: false, keepBuffer: 2, attribution: 'Tiles &copy; Esri'
+        });
+        var labelsOverlay = L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+          minZoom: MIN_AREA_ZOOM, maxZoom: MAX_AREA_ZOOM, maxNativeZoom: 19,
+          opacity: 0.85, updateWhenIdle: false, keepBuffer: 2
+        });
+        satLayerGroup = L.layerGroup([esriSatellite, labelsOverlay]);
+        streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          minZoom: MIN_AREA_ZOOM, maxZoom: MAX_AREA_ZOOM, maxNativeZoom: 19,
+          updateWhenIdle: false, keepBuffer: 2, attribution: '&copy; OpenStreetMap'
+        });
+        satLayerGroup.addTo(map);
+        markersLayer = L.layerGroup().addTo(map);
+        gpsLayer = L.layerGroup().addTo(map);
+        map.on('click', function() { hideSuggestions(); });
+      }
+      setTimeout(function() { if (map) map.invalidateSize(); }, 250);
+      return true;
+    }
+    function copyAndSaveCoord(coordText, lat, lng) {
+      try {
+        localStorage.setItem('land_val_saved_gps_v39', coordText);
+      } catch (e) {}
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(coordText).then(function() {
+          showToast('Saved & Copied: ' + coordText);
+        }).catch(function() {
+          fallbackCopyCoord(coordText);
+        });
+      } else {
+        fallbackCopyCoord(coordText);
+      }
+      var sInput = document.getElementById('searchInput');
+      if (sInput) sInput.value = coordText;
+      var rLat = document.getElementById('rLat'), rLng = document.getElementById('rLng');
+      if (rLat) rLat.value = lat.toFixed(6);
+      if (rLng) rLng.value = lng.toFixed(6);
+    }
+    function fallbackCopyCoord(text) {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('Saved & Copied: ' + text);
+      } catch (e) {
+        showToast('Coordinate saved: ' + text);
+      }
+    }
+    function bindGpsPinLongPress(marker, coordText, lat, lng) {
+      marker.on('contextmenu', function() {
+        copyAndSaveCoord(coordText, lat, lng);
+      });
+      marker.on('add', function() {
+        attachLongPressEl();
+      });
+      function attachLongPressEl() {
+        var el = marker.getElement ? marker.getElement() : null;
+        if (!el) return;
+        var pressTimer = null;
+        var startPress = function() {
+          clearTimeout(pressTimer);
+          pressTimer = setTimeout(function() {
+            copyAndSaveCoord(coordText, lat, lng);
+          }, 550);
+        };
+        var cancelPress = function() {
+          clearTimeout(pressTimer);
+        };
+        el.addEventListener('touchstart', startPress, { passive: true });
+        el.addEventListener('touchend', cancelPress);
+        el.addEventListener('touchmove', cancelPress);
+        el.addEventListener('touchcancel', cancelPress);
+        el.addEventListener('mousedown', startPress);
+        el.addEventListener('mouseup', cancelPress);
+        el.addEventListener('mouseleave', cancelPress);
+      }
+      setTimeout(attachLongPressEl, 50);
+    }
+    function locateUserGPS() {
+      if (!ensureMap()) return;
+      if (!navigator.geolocation) return showToast('Ei browser-e GPS support kore na');
+      var btn = document.getElementById('gpsBtn');
+      if (btn) btn.className = 'gps-fab locating';
+      navigator.geolocation.getCurrentPosition(function(pos) {
+        if (btn) btn.className = 'gps-fab';
+        var lat = pos.coords.latitude, lng = pos.coords.longitude, acc = pos.coords.accuracy || 0;
+        gpsLayer.clearLayers();
+        var coordText = lat.toFixed(6) + ', ' + lng.toFixed(6);
+        var m = L.marker([lat, lng], { icon: createGpsIcon() }).addTo(gpsLayer);
+        m.bindPopup('<strong>Apnar Location</strong><br/>Lat: ' + lat.toFixed(6) + '<br/>Lng: ' + lng.toFixed(6) + '<br/>Accuracy: ~' + Math.round(acc) + 'm<br/><small style="color:#0284c7;">Pin-e chap diye dhorle coordinate copy/save hobe</small>');
+        bindGpsPinLongPress(m, coordText, lat, lng);
+        if (acc > 0 && acc < 5000) {
+          L.circle([lat, lng], { radius: acc, color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.16, weight: 1.5 }).addTo(gpsLayer);
+        }
+        map.setView([lat, lng], LOCAL_AREA_ZOOM, { animate: true });
+        showToast('GPS location set hoyeche');
+      }, function(err) {
+        if (btn) btn.className = 'gps-fab';
+        showToast('GPS permission din ba location off ache');
+      }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+    }
+    function renderDetail(rec) {
+      currentDetailRec = rec;
+      var box = document.getElementById('detailContent');
+      var area = parseNum(rec.area), rate = parseNum(rec.rate), marketVal = parseNum(rec.marketValue);
+      if (marketVal === null && area !== null && rate !== null) marketVal = area * rate;
+      var flatPrice = parseNum(rec.flatPrice);
+      var gmap = (rec.lat !== null && rec.lng !== null) ? 'https://www.google.com/maps?q=' + rec.lat + ',' + rec.lng : '#';
+      box.innerHTML =
+        '<div style="font-size:16px;font-weight:700;">' + (rec.name || 'Unnamed') + (rec.isRefRate ? ' <span class="badge-ref">Reference Rate</span>' : '') + '</div>' +
+        '<div style="font-size:12px;color:#64748b;margin-top:2px;">Report: ' + (rec.reportNo || 'N/A') + ' - ' + (rec.date || 'N/A') + '</div>' +
+        (rec.bankName ? '<div style="font-size:12px;color:#0f172a;font-weight:700;margin-top:2px;">Bank: ' + rec.bankName + '</div>' : '') +
+        '<div class="rate-grid">' +
+          '<div class="rate-box"><div class="rate-lbl">Rate / Dec</div><div class="rate-val">' + (rate !== null ? 'Tk. ' + fmtNum(rate) : 'N/A') + '</div></div>' +
+          '<div class="rate-box"><div class="rate-lbl">Present Market Value</div><div class="rate-val">' + (marketVal !== null ? 'Tk. ' + fmtNum(marketVal) : 'N/A') + '</div></div>' +
+          '<div class="rate-box"><div class="rate-lbl">Flat Price</div><div class="rate-val">' + (flatPrice !== null ? 'Tk. ' + fmtNum(flatPrice) : 'N/A') + '</div></div>' +
+          '<div class="rate-box"><div class="rate-lbl">Land Area</div><div class="rate-val">' + (area !== null ? fmtNum(area) + ' Dec' : 'N/A') + '</div></div>' +
+        '</div>' +
+        '<table class="meta-tbl"><tr><td>Mouza / Location</td><td>' + (rec.location || 'N/A') + '</td></tr><tr><td>Flat sft / Rate</td><td>' + (rec.flatInfo || 'N/A') + '</td></tr><tr><td>Coords</td><td>' + (rec.lat !== null && rec.lng !== null ? rec.lat + ', ' + rec.lng : 'N/A') + '</td></tr></table>' +
+        '<button class="btn btn-blue" onclick="openEditModal()" type="button">Edit Details</button> ' +
+        (rec.lat !== null && rec.lng !== null ? '<a class="btn" href="' + gmap + '" target="_blank">Open in Google Maps</a>' : '');
+    }
+    function focusPin(idx) {
+      var ref = markerRefs[idx];
+      if (!ref) return;
+      markerRefs.forEach(function(m, i) { m.marker.setIcon(createPinIcon(i === idx, !!m.rec.isRefRate)); });
+      map.setView([ref.rec.lat, ref.rec.lng], Math.min(MAX_AREA_ZOOM, Math.max(map.getZoom(), LOCAL_AREA_ZOOM)), { animate: true });
+      renderDetail(ref.rec);
+      var d = document.getElementById('detailDrawer');
+      if (d) d.className = 'drawer open';
+      if (map) setTimeout(function() { map.invalidateSize(); }, 150);
+    }
+    function renderPins(list, fitBoundsFlag) {
+      if (!ensureMap()) return;
+      markersLayer.clearLayers();
+      markerRefs = [];
+      var bounds = L.latLngBounds([]), idx = 0;
+      list.forEach(function(rec) {
+        if (rec.lat === null || rec.lng === null) return;
+        var current = idx++;
+        var marker = L.marker([rec.lat, rec.lng], { icon: createPinIcon(false, !!rec.isRefRate) }).addTo(markersLayer);
+        marker.bindPopup('<strong>' + (rec.name || '') + '</strong>' + (rec.isRefRate ? ' <span class="badge-ref">Reference Rate</span>' : '') + '<br/>Rate: <b>Tk. ' + fmtNum(rec.rate) + '/Dec</b>' + (rec.area ? '<br/>Area: ' + fmtNum(rec.area) + ' Dec' : '') + (rec.refNote ? '<br/><small>' + rec.refNote + '</small>' : ''));
+        marker.on('click', function() { focusPin(current); });
+        markerRefs.push({ marker: marker, rec: rec });
+        bounds.extend([rec.lat, rec.lng]);
+      });
+      lastBounds = bounds.isValid() ? bounds : null;
+      if (fitBoundsFlag && lastBounds) {
+        var center = lastBounds.getCenter();
+        map.setView([center.lat, center.lng], LOCAL_AREA_ZOOM, { animate: false });
+      }
+      updateBadges();
+    }
+    var searchPinLayer = null;
+    function parseCoordQuery(q) {
+      if (!q) return null;
+      var s = String(q)
+        .replace(/[\u2212\u2013\u2014]/g, '-')
+        .replace(/[\u00A0\u200B\uFEFF]/g, ' ')
+        .replace(/^\s+|\s+$/g, '');
+
+      // Google Maps URL with @lat,lng or ?q=lat,lng or query=lat,lng
+      var urlM = s.match(/(?:@|[?&](?:q|query|ll|center)=)\s*([+-]?\d{1,2}(?:\.\d+)?)\s*,\s*([+-]?\d{1,3}(?:\.\d+)?)/i);
+      if (urlM) {
+        var uLat = parseFloat(urlM[1]), uLng = parseFloat(urlM[2]);
+        if (!isNaN(uLat) && !isNaN(uLng) && uLat >= -90 && uLat <= 90 && uLng >= -180 && uLng <= 180) {
+          return { lat: uLat, lng: uLng };
+        }
+      }
+
+      // Decimal with optional N/S/E/W: e.g. 23.709484° N, 90.380216° E or 23.709484, 90.380216
+      var dirDec = s.match(/([+-]?\d{1,2}(?:\.\d+)?)\s*°?\s*([NS])?\s*[,;\/\s]+\s*([+-]?\d{1,3}(?:\.\d+)?)\s*°?\s*([EW])?/i);
+      if (dirDec && (dirDec[2] || dirDec[4] || s.indexOf(',') !== -1 || s.indexOf(';') !== -1 || /^\s*[+-]?\d{1,2}\.\d+\s+[+-]?\d{1,3}\.\d+\s*$/.test(s))) {
+        var dLat = parseFloat(dirDec[1]), dLng = parseFloat(dirDec[3]);
+        if (dirDec[2] && dirDec[2].toUpperCase() === 'S') dLat = -Math.abs(dLat);
+        if (dirDec[4] && dirDec[4].toUpperCase() === 'W') dLng = -Math.abs(dLng);
+        if (!isNaN(dLat) && !isNaN(dLng) && dLat >= -90 && dLat <= 90 && dLng >= -180 && dLng <= 180) {
+          return { lat: dLat, lng: dLng };
+        }
+      }
+
+      // DMS / DM format: 23°48'37.1"N 90°24'45.0"E or 23 48 37.1 N 90 24 45.0 E
+      var dmsRegex = /([+-]?\d{1,3})\s*(?:°|deg|d|\s)\s*(\d{1,2})\s*(?:'|′|m|\s)\s*(\d{1,2}(?:\.\d+)?)?\s*(?:"|″|s)?\s*([NSEW])/gi;
+      var parts = [], m;
+      while ((m = dmsRegex.exec(s)) !== null) {
+        var deg = parseFloat(m[1]);
+        var sign = deg < 0 ? -1 : 1;
+        var dec = Math.abs(deg) + parseFloat(m[2]) / 60 + (m[3] ? parseFloat(m[3]) / 3600 : 0);
+        dec *= sign;
+        var dir = m[4].toUpperCase();
+        if (dir === 'S' || dir === 'W') dec = -Math.abs(dec);
+        parts.push({ val: dec, dir: dir });
+      }
+      if (parts.length >= 2) {
+        var lat2 = (parts[0].dir === 'N' || parts[0].dir === 'S') ? parts[0].val : parts[1].val;
+        var lng2 = (parts[0].dir === 'E' || parts[0].dir === 'W') ? parts[0].val : parts[1].val;
+        if (lat2 >= -90 && lat2 <= 90 && lng2 >= -180 && lng2 <= 180) return { lat: lat2, lng: lng2 };
+      }
+      return null;
+    }
+    function searchPlaceNominatim(query) {
+      if (!ensureMap()) return;
+      showToast('Searching place: ' + query + '...');
+      var url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=bd&q=' + encodeURIComponent(query);
+      fetch(url, { headers: { 'Accept': 'application/json' } })
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+          if (data && data.length > 0) {
+            var lat = parseFloat(data[0].lat), lng = parseFloat(data[0].lon);
+            var label = data[0].display_name || query;
+            if (!searchPinLayer) searchPinLayer = L.layerGroup().addTo(map);
+            searchPinLayer.clearLayers();
+            var sm = L.marker([lat, lng], { icon: createPinIcon(true) }).addTo(searchPinLayer);
+            sm.bindPopup('<strong>' + label + '</strong><br/>Lat: ' + lat.toFixed(6) + '<br/>Lng: ' + lng.toFixed(6) + '<br/><a href="https://www.google.com/maps?q=' + lat + ',' + lng + '" target="_blank">Open in Google Maps</a>');
+            map.setView([lat, lng], LOCAL_AREA_ZOOM, { animate: true });
+            showToast('Found: ' + query);
+          } else {
+            showToast('Jaygar nam pawa jay ni');
+          }
+        })
+        .catch(function() {
+          showToast('Place search error; internet check korun');
+        });
+    }
+    function goToSearchOrCoord() {
+      var q = (document.getElementById('searchInput').value || '').replace(/^\s+|\s+$/g, '');
+      if (!q) return;
+      var coord = parseCoordQuery(q);
+      if (coord) {
+        if (!ensureMap()) return;
+        if (!searchPinLayer) searchPinLayer = L.layerGroup().addTo(map);
+        searchPinLayer.clearLayers();
+        var sm = L.marker([coord.lat, coord.lng], { icon: createPinIcon(true) }).addTo(searchPinLayer);
+        var cText = coord.lat.toFixed(6) + ', ' + coord.lng.toFixed(6);
+        sm.bindPopup('<strong>Searched Coordinate</strong><br/>Lat: ' + coord.lat.toFixed(6) + '<br/>Lng: ' + coord.lng.toFixed(6) + '<br/><a href="https://www.google.com/maps?q=' + coord.lat + ',' + coord.lng + '" target="_blank">Open in Google Maps</a>').openPopup();
+        bindGpsPinLongPress(sm, cText, coord.lat, coord.lng);
+        map.setView([coord.lat, coord.lng], LOCAL_AREA_ZOOM, { animate: true });
+        showToast('Coordinate location: ' + coord.lat.toFixed(5) + ', ' + coord.lng.toFixed(5));
+        return;
+      }
+      applyFilter(true);
+      if (markerRefs.length > 0) {
+        focusPin(0);
+      } else {
+        searchPlaceNominatim(q);
+      }
+    }
+    var sugTimer = null;
+    function hideSuggestions() {
+      var box = document.getElementById('suggestBox');
+      if (box) { box.className = 'gm-suggest'; box.innerHTML = ''; }
+    }
+    function clearSearchBox() {
+      var inp = document.getElementById('searchInput');
+      var clr = document.getElementById('clearSearchBtn');
+      if (inp) inp.value = '';
+      if (clr) clr.style.display = 'none';
+      hideSuggestions();
+      applyFilter(false);
+    }
+    function onSearchInput() {
+      var inp = document.getElementById('searchInput');
+      var clr = document.getElementById('clearSearchBtn');
+      var q = (inp ? inp.value : '').replace(/^\s+|\s+$/g, '');
+      if (clr) clr.style.display = q ? 'inline-block' : 'none';
+      applyFilter(false);
+      clearTimeout(sugTimer);
+      if (!q) { hideSuggestions(); return; }
+
+      var html = '';
+      var coord = parseCoordQuery(q);
+      if (coord) {
+        html += '<div class="gm-sug-item" onclick="hideSuggestions();goToSearchOrCoord();">'
+              + '<div class="gm-sug-dot" style="background:#dc2626;"></div>'
+              + '<div><div class="gm-sug-title">Go to Coordinate</div>'
+              + '<div class="gm-sug-sub">' + coord.lat.toFixed(6) + ', ' + coord.lng.toFixed(6) + '</div></div></div>';
+      }
+
+      var ql = q.toLowerCase();
+      var localMatches = records.filter(function(r) {
+        return [r.name, r.reportNo, r.bankName, r.location, r.date].join(' ').toLowerCase().indexOf(ql) !== -1;
+      }).slice(0, 4);
+      localMatches.forEach(function(r) {
+        var dotCol = r.isRefRate ? '#eab308' : '#0f9d58';
+        var sub = (r.location ? r.location + ' • ' : '') + (r.rate ? 'Tk. ' + fmtNum(r.rate) + '/Dec' : '');
+        html += '<div class="gm-sug-item" onclick="selectLocalRecord(' + r.lat + ',' + r.lng + ')">'
+              + '<div class="gm-sug-dot" style="background:' + dotCol + ';"></div>'
+              + '<div><div class="gm-sug-title">' + (r.name || 'Saved Pin') + '</div>'
+              + '<div class="gm-sug-sub">' + sub + '</div></div></div>';
+      });
+
+      var box = document.getElementById('suggestBox');
+      if (box && html) { box.innerHTML = html; box.className = 'gm-suggest open'; }
+
+      if (!coord && q.length >= 3) {
+        sugTimer = setTimeout(function() {
+          fetch('https://nominatim.openstreetmap.org/search?format=json&limit=4&countrycodes=bd&q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json' } })
+            .then(function(res) { return res.json(); })
+            .then(function(data) {
+              if (!box) return;
+              var curQ = (document.getElementById('searchInput').value || '').replace(/^\s+|\s+$/g, '');
+              if (curQ !== q) return;
+              var extra = '';
+              (data || []).forEach(function(item) {
+                var title = (item.display_name || '').split(',')[0] || q;
+                var sub = (item.display_name || '').replace(/^[^,]+,\s*/, '');
+                var lat = parseFloat(item.lat), lng = parseFloat(item.lon);
+                extra += '<div class="gm-sug-item" onclick="selectPlaceSuggestion(' + lat + ',' + lng + ',this.getAttribute(\'data-lbl\'))" data-lbl="' + String(title).replace(/"/g, '&quot;') + '">'
+                      + '<div class="gm-sug-dot" style="background:#2563eb;"></div>'
+                      + '<div><div class="gm-sug-title">' + title + '</div>'
+                      + '<div class="gm-sug-sub">' + sub + '</div></div></div>';
+              });
+              box.innerHTML = html + extra;
+              box.className = (box.innerHTML ? 'gm-suggest open' : 'gm-suggest');
+            }).catch(function() {});
+        }, 380);
+      }
+    }
+    function selectLocalRecord(lat, lng) {
+      hideSuggestions();
+      for (var i = 0; i < markerRefs.length; i++) {
+        if (Math.abs(markerRefs[i].rec.lat - lat) < 0.00001 && Math.abs(markerRefs[i].rec.lng - lng) < 0.00001) {
+          focusPin(i);
+          return;
+        }
+      }
+      if (ensureMap()) map.flyTo([lat, lng], LOCAL_AREA_ZOOM, { animate: true, duration: 0.6 });
+    }
+    function selectPlaceSuggestion(lat, lng, label) {
+      hideSuggestions();
+      if (!ensureMap()) return;
+      if (!searchPinLayer) searchPinLayer = L.layerGroup().addTo(map);
+      searchPinLayer.clearLayers();
+      var sm = L.marker([lat, lng], { icon: createPinIcon(true) }).addTo(searchPinLayer);
+      var cText = lat.toFixed(6) + ', ' + lng.toFixed(6);
+      sm.bindPopup('<strong>' + (label || 'Selected Location') + '</strong><br/>Lat: ' + lat.toFixed(6) + '<br/>Lng: ' + lng.toFixed(6) + '<br/><a href="https://www.google.com/maps?q=' + lat + ',' + lng + '" target="_blank">Open in Google Maps</a>').openPopup();
+      bindGpsPinLongPress(sm, cText, lat, lng);
+      map.flyTo([lat, lng], LOCAL_AREA_ZOOM, { animate: true, duration: 0.7 });
+      showToast('Moved to: ' + (label || cText));
+    }
+    function applyFilter(fitBoundsFlag) {
+      var q = (document.getElementById('searchInput').value || '').toLowerCase();
+      if (!q) return renderPins(records, !!fitBoundsFlag);
+      renderPins(records.filter(function(r) { return [r.name, r.reportNo, r.bankName, r.location, r.date].join(' ').toLowerCase().indexOf(q) !== -1; }), !!fitBoundsFlag);
+    }
+    function isSameCoord(a, b) {
+      if (a.lat === null || a.lng === null || b.lat === null || b.lng === null) return false;
+      return Math.abs(a.lat - b.lat) < 0.00001 && Math.abs(a.lng - b.lng) < 0.00001;
+    }
+    function mergeRecordFields(existing, incoming) {
+      return {
+        name: incoming.name || existing.name,
+        reportNo: incoming.reportNo || existing.reportNo,
+        bankName: incoming.bankName || existing.bankName,
+        date: incoming.date || existing.date,
+        location: incoming.location || existing.location,
+        area: incoming.area || existing.area,
+        rate: incoming.rate || existing.rate,
+        marketValue: incoming.marketValue || existing.marketValue,
+        flatInfo: incoming.flatInfo || existing.flatInfo,
+        flatPrice: incoming.flatPrice || existing.flatPrice,
+        isRefRate: incoming.isRefRate || existing.isRefRate || false,
+        refNote: incoming.refNote || existing.refNote || '',
+        lat: incoming.lat !== null ? incoming.lat : existing.lat,
+        lng: incoming.lng !== null ? incoming.lng : existing.lng
+      };
+    }
+    function addRecordAuto(rec, pushToQueue) {
+      var lat = parseNum(rec.lat), lng = parseNum(rec.lng);
+      var clean = {
+        name: rec.name || 'Uploaded Report', reportNo: rec.reportNo || '',
+        bankName: rec.bankName || '',
+        date: rec.date || '22.12.2026',
+        location: rec.location || '', area: rec.area || '', rate: rec.rate || '',
+        marketValue: rec.marketValue || '', flatInfo: rec.flatInfo || '', flatPrice: rec.flatPrice || '',
+        isRefRate: !!rec.isRefRate,
+        refNote: rec.refNote || '',
+        lat: (lat !== null && lat >= -90 && lat <= 90) ? lat : null,
+        lng: (lng !== null && lng >= -180 && lng <= 180) ? lng : null
+      };
+      var dupIdx = -1;
+      if (clean.lat !== null && clean.lng !== null) {
+        for (var i = 0; i < records.length; i++) {
+          if (isSameCoord(records[i], clean)) { dupIdx = i; break; }
+        }
+      }
+      var target = clean;
+      if (dupIdx !== -1) {
+        target = mergeRecordFields(records[dupIdx], clean);
+        records.splice(dupIdx, 1);
+        records.unshift(target);
+        showToast('Same coordinate pawa geche — duplicate na kore update kora hoyeche');
+      } else {
+        records.unshift(clean);
+      }
+      if (pushToQueue) {
+        pendingQueue = pendingQueue.filter(function(q) { return !isSameCoord(q, target); });
+        pendingQueue.push(target);
+      }
+      saveLocalState();
+      applyFilter(false);
+      if (target.lat !== null && target.lng !== null && markerRefs.length > 0) focusPin(0);
+    }
+    function parseCsvLine(line) {
+      var res = [], cur = '', inQ = false;
+      for (var i = 0; i < line.length; i++) {
+        var ch = line.charAt(i);
+        if (ch === '"') {
+          if (inQ && line.charAt(i + 1) === '"') { cur += '"'; i++; }
+          else { inQ = !inQ; }
+        } else if (ch === ',' && !inQ) {
+          res.push(cur.replace(/^\s+|\s+$/g, ''));
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      res.push(cur.replace(/^\s+|\s+$/g, ''));
+      return res;
+    }
+    function importCsvRecords(csvText) {
+      var lines = String(csvText || '').split(/\r?\n/).filter(function(l) { return l.replace(/^\s+|\s+$/g, '').length > 0; });
+      if (!lines.length) return { added: 0, updated: 0 };
+      var firstCols = parseCsvLine(lines[0]).map(function(h) { return h.toLowerCase(); });
+      var hasHeader = firstCols.some(function(h) {
+        return h.indexOf('lat') !== -1 || h.indexOf('lng') !== -1 || h.indexOf('lon') !== -1 || h.indexOf('name') !== -1 || h.indexOf('rate') !== -1 || h.indexOf('mouza') !== -1;
+      });
+      var startIdx = hasHeader ? 1 : 0;
+      function colIdx(keys, fallback) {
+        if (!hasHeader) return fallback;
+        for (var i = 0; i < firstCols.length; i++) {
+          for (var k = 0; k < keys.length; k++) {
+            if (firstCols[i].indexOf(keys[k]) !== -1) return i;
+          }
+        }
+        return -1;
+      }
+      var iName = colIdx(['name', 'schedule', 'borrower', 'company'], 0);
+      var iReport = colIdx(['report'], 1);
+      var iBank = colIdx(['bank'], -1);
+      var iDate = colIdx(['date'], 2);
+      var iLoc = colIdx(['location', 'mouza', 'address'], 3);
+      var iArea = colIdx(['area', 'decimal'], 4);
+      var iRate = colIdx(['rate'], 5);
+      var iMkt = colIdx(['market value', 'present market', 'market'], -1);
+      var iFlatInfo = colIdx(['flat sft', 'flat info', 'sft'], -1);
+      var iFlatPrice = colIdx(['flat price', 'flat value'], -1);
+      var iLat = colIdx(['lat', 'latitude'], hasHeader ? -1 : 10);
+      var iLng = colIdx(['lng', 'lon', 'longitude'], hasHeader ? -1 : 11);
+      var iCoord = colIdx(['coord', 'gps'], -1);
+
+      var added = 0, updated = 0;
+      for (var r = startIdx; r < lines.length; r++) {
+        var cols = parseCsvLine(lines[r]);
+        if (!cols.length) continue;
+        var latVal = iLat >= 0 ? cols[iLat] : '';
+        var lngVal = iLng >= 0 ? cols[iLng] : '';
+        if ((!latVal || !lngVal) && iCoord >= 0 && cols[iCoord]) {
+          var pc = parseCoordQuery(cols[iCoord]);
+          if (pc) { latVal = pc.lat; lngVal = pc.lng; }
+        }
+        var lat = parseNum(latVal), lng = parseNum(lngVal);
+        if (lat === null || lng === null || lat < -90 || lat > 90 || lng < -180 || lng > 180) continue;
+
+        var incoming = {
+          name: (iName >= 0 ? cols[iName] : '') || 'CSV Pin',
+          reportNo: iReport >= 0 ? (cols[iReport] || '') : '',
+          bankName: iBank >= 0 ? (cols[iBank] || '') : '',
+          date: (iDate >= 0 && cols[iDate]) ? cols[iDate] : new Date().toLocaleDateString('en-GB').replace(/\//g, '.'),
+          location: iLoc >= 0 ? (cols[iLoc] || '') : '',
+          area: iArea >= 0 ? (cols[iArea] || '') : '',
+          rate: iRate >= 0 ? (cols[iRate] || '') : '',
+          marketValue: iMkt >= 0 ? (cols[iMkt] || '') : '',
+          flatInfo: iFlatInfo >= 0 ? (cols[iFlatInfo] || '') : '',
+          flatPrice: iFlatPrice >= 0 ? (cols[iFlatPrice] || '') : '',
+          isRefRate: false,
+          refNote: '',
+          lat: lat,
+          lng: lng
+        };
+
+        var dupIdx = -1;
+        for (var j = 0; j < records.length; j++) {
+          if (isSameCoord(records[j], incoming)) { dupIdx = j; break; }
+        }
+        var target = incoming;
+        if (dupIdx !== -1) {
+          target = mergeRecordFields(records[dupIdx], incoming);
+          records.splice(dupIdx, 1);
+          records.unshift(target);
+          updated++;
+        } else {
+          records.unshift(incoming);
+          added++;
+        }
+        pendingQueue = pendingQueue.filter(function(q) { return !isSameCoord(q, target); });
+        pendingQueue.push(target);
+      }
+      saveLocalState();
+      applyFilter(true);
+      return { added: added, updated: updated };
+    }
+    function triggerDirectReportUpload() {
+      var inp = document.getElementById('directReportFile') || document.getElementById('reportFile');
+      if (!inp) return showToast('File picker pawa jay ni');
+      inp.value = '';
+      inp.click();
+    }
+    function handleReportFile(ev) {
+      var file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      var statusEl = document.getElementById('fileParseStatus');
+      var nameLower = (file.name || '').toLowerCase();
+      if (statusEl) statusEl.innerHTML = 'Reading ' + file.name + '...';
+
+      if (nameLower.indexOf('.pdf') !== -1) {
+        if (typeof pdfjsLib === 'undefined') {
+          if (statusEl) statusEl.innerHTML = 'PDF library load hoy ni. Text paste korun.';
+          return;
+        }
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        var fr = new FileReader();
+        fr.onload = function(e) {
+          var typed = new Uint8Array(e.target.result);
+          pdfjsLib.getDocument({ data: typed }).promise.then(function(pdf) {
+            var total = pdf.numPages, pagesText = [], done = 0;
+            for (var p = 1; p <= total; p++) {
+              (function(pageNum) {
+                pdf.getPage(pageNum).then(function(page) {
+                  page.getTextContent().then(function(tc) {
+                    pagesText[pageNum - 1] = tc.items.map(function(it) { return it.str; }).join(' ');
+                    done++;
+                    if (done === total) {
+                      var fullText = pagesText.join('\n');
+                      var rt1 = document.getElementById('reportText'); if (rt1) rt1.value = fullText;
+                      var rec = extractRecordFromText(fullText);
+                      addRecordAuto(rec, true);
+                      if (statusEl) statusEl.innerHTML = 'Auto extracted & saved from PDF!';
+                      closeModal('uploadModal');
+                      var rt1c = document.getElementById('reportText'); if (rt1c) rt1c.value = '';
+                      showToast('PDF theke auto-extract & save hoyeche!');
+                      syncGoogleSheet(true);
+                    }
+                  });
+                });
+              })(p);
+            }
+          }).catch(function(err) {
+            if (statusEl) statusEl.innerHTML = 'PDF read failed: ' + err.message;
+          });
+        };
+        fr.readAsArrayBuffer(file);
+      } else if (nameLower.indexOf('.docx') !== -1) {
+        if (typeof mammoth === 'undefined') {
+          if (statusEl) statusEl.innerHTML = 'DOCX library load hoy ni. Text paste korun.';
+          return;
+        }
+        var fr2 = new FileReader();
+        fr2.onload = function(e) {
+          mammoth.extractRawText({ arrayBuffer: e.target.result }).then(function(result) {
+            var fullText2 = result.value || '';
+            var rt2 = document.getElementById('reportText'); if (rt2) rt2.value = fullText2;
+            var rec2 = extractRecordFromText(fullText2);
+            addRecordAuto(rec2, true);
+            if (statusEl) statusEl.innerHTML = 'Auto extracted & saved from DOCX!';
+            closeModal('uploadModal');
+            var rt2c = document.getElementById('reportText'); if (rt2c) rt2c.value = '';
+            showToast('DOCX theke auto-extract & save hoyeche!');
+            syncGoogleSheet(true);
+          }).catch(function(err) {
+            if (statusEl) statusEl.innerHTML = 'DOCX read failed: ' + err.message;
+          });
+        };
+        fr2.readAsArrayBuffer(file);
+      } else if (nameLower.indexOf('.csv') !== -1) {
+        var readerCsv = new FileReader();
+        readerCsv.onload = function(e) {
+          var csvText = e.target.result || '';
+          var stats = importCsvRecords(csvText);
+          if (statusEl) statusEl.innerHTML = 'CSV Imported: ' + stats.added + ' new, ' + stats.updated + ' updated (no duplicates)';
+          closeModal('uploadModal');
+          var rt3c = document.getElementById('reportText'); if (rt3c) rt3c.value = '';
+          if (ev.target) ev.target.value = '';
+          showToast('CSV done: ' + stats.added + ' new, ' + stats.updated + ' updated');
+          syncGoogleSheet(true);
+        };
+        readerCsv.readAsText(file);
+      } else {
+        var reader = new FileReader();
+        reader.onload = function(e) {
+          var fullText3 = e.target.result || '';
+          var rt3 = document.getElementById('reportText'); if (rt3) rt3.value = fullText3;
+          var rec3 = extractRecordFromText(fullText3);
+          addRecordAuto(rec3, true);
+          if (statusEl) statusEl.innerHTML = 'Auto extracted & saved!';
+          closeModal('uploadModal');
+          var rt3c = document.getElementById('reportText'); if (rt3c) rt3c.value = '';
+          showToast('File theke auto-extract & save hoyeche!');
+          syncGoogleSheet(true);
+        };
+        reader.readAsText(file);
+      }
+    }
+    function extractRecordFromText(text) {
+      var cleanText = String(text || '').replace(/\u00a0/g, ' ');
+      function matchField(patterns) {
+        for (var i = 0; i < patterns.length; i++) {
+          var m = cleanText.match(patterns[i]);
+          if (m && m[1]) return String(m[1]).replace(/\s+/g, ' ').trim();
+        }
+        return '';
+      }
+      function parseBdNum(str) {
+        if (!str) return null;
+        var n = parseFloat(String(str).replace(/[^0-9.]/g, ''));
+        return isNaN(n) ? null : n;
+      }
+
+      // Coordinates: prioritize Google co-ordinate no- / lat,lng patterns
+      var coordMatch = cleanText.match(/(?:google\s*co-?ordinate(?:\s*no\.?)?|coordinates?|gps)\s*[:\-–]?\s*([+-]?\d{1,2}\.\d{3,8})\s*,\s*([+-]?\d{1,3}\.\d{3,8})/i);
+      var parsedCoord = coordMatch ? { lat: coordMatch[1], lng: coordMatch[2] } : parseCoordQuery(cleanText);
+      var coords = cleanText.match(/(-?\d{1,2}\.\d{3,8})\s*[, ]\s*(-?\d{1,3}\.\d{3,8})/);
+
+      // Client / Account Name
+      var nameVal = matchField([
+        /(?:client\s*name|a\/c\.?|account)\s*[:\-–]?\s*([A-Za-z0-9&.,'\-\s]{2,80}?)(?=\s*(?:business\s*address|phone|proprietor|sl\.?\s*no|our\s*ref|dated|\r|\n|$))/i,
+        /owned\s*by\s+([A-Za-z0-9&.,'\-\s]{2,60}?)(?=\s*(?:a\/c\.?|sl\.?\s*no|\r|\n|$))/i
+      ]);
+
+      // Report No
+      var reportNoVal = matchField([
+        /(?:our\s*ref(?:\s*no)?|report\s*(?:no|number))\s*[:\-–]?\s*(CEI\/[A-Z0-9\-\/]+)/i,
+        /(CEI\/VL\/\d{4}\/\d+(?:[-\/]\d+)?)/i
+      ]);
+
+      // Bank Name: strictly clean short bank name (e.g., BRAC Bank, City Bank, Dutch-Bangla Bank)
+      var bankRaw = matchField([
+        /\b((?:[A-Z][A-Za-z0-9&.'-]*\s+){0,3}(?:BRAC|City|Dutch-Bangla|Islami|Eastern|Prime|Pubali|Mutual\s+Trust|Standard|UCB|United\s+Commercial| Mercantile|National|Southeast| Jamuna|Agrani|Sonali|Janata|Rupali|Bank\s+Asia|One|Premier|Trust|AB| Dhaka|IFIC|NCC|Social\s+Islami|EXIM|Al-Arafah|First\s+Security)\s+Bank)(?=\s*(?:PLC|Ltd\.?|Limited|,|\r|\n|$))/i,
+        /\b([A-Z][A-Za-z&.'-]{1,25}(?:\s+[A-Z][A-Za-z&.'-]{1,20}){0,2}\s+Bank)(?=\s*(?:PLC|Ltd\.?|Limited|,|\r|\n|$))/i
+      ]);
+      var bankNameVal = bankRaw
+        .replace(/^(?:head\s*office|branch|to|of|at|for|a\/c)\s+/i, '')
+        .replace(/\s+(?:PLC|Ltd\.?|Limited)$/i, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      // Date
+      var dateVal = matchField([
+        /(?:dated|date)\s*[:\-–]?\s*(\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4}|\d{1,2}\s+[A-Za-z]+,?\s+\d{4})/i
+      ]);
+
+      // Mouza / Location
+      function cleanMouza(val) {
+        if (!val) return '';
+        return String(val)
+          .replace(/\b(?:local\s*authority|jl\s*no|municipality|mutation|jote|area\s*of\s*the\s*land|acceptability|deed|khatian|plot|ps|upazila|thana|district)\b.*$/i, '')
+          .replace(/[|,\-\s]+$/, '')
+          .replace(/^[|,\-\s]+/, '')
+          .trim();
+      }
+      var mouzaVal = cleanMouza(matchField([
+        /\bmouza\b\s*[:\-–]?\s*\|?\s*([^\r\n|]+)/i,
+        /(?:mauza(?:\s*name)?|মৌজা(?:\s*নাম)?)\s*[:\-–]?\s*([^\r\n|,;]+)/i
+      ]));
+      var fallbackLoc = matchField([
+        /situated\s+at\s+([^\r\n|]+?)(?=\s+as\s+far\s+as\s+possible|\r|\n|$)/i,
+        /(?:location|address|site)\s*[:\-–]\s*([^\r\n|]+)/i
+      ]);
+
+      // Present Market Value (Section 25 Total -> fallback to Abridgement Total -> first Present Market value)
+      var sec25Match = cleanText.match(/(?:25\s*[|\s]*present\s*market\s*value|present\s*market\s*value)([\s\S]{0,700}?)(?=26\s*[|\s]*forced|forced\s*sale|inwards|$)/i);
+      var sec25Text = sec25Match ? sec25Match[1] : '';
+
+      var marketValRaw = matchField([
+        /present\s*market\s*value[\s\S]{0,700}?total[:\s|\t]*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]+)?)/i,
+        /abridgement[\s\S]{0,500}?total[:\s|\t]*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]+)?)/i
+      ]);
+      var marketValNum = parseBdNum(marketValRaw);
+
+      // Land Area (decimal): sum of land items in Present Market Value block if multiple
+      var areaVal = '';
+      if (sec25Text) {
+        var landMatches = sec25Text.match(/land\s*([0-9]+(?:\.[0-9]+)?)\s*decimal/gi);
+        if (landMatches && landMatches.length > 0) {
+          var sumArea = 0;
+          landMatches.forEach(function(lm) {
+            var n = parseBdNum(lm);
+            if (n !== null) sumArea += n;
+          });
+          if (sumArea > 0) areaVal = String(Math.round(sumArea * 100) / 100);
+        }
+      }
+      if (!areaVal) {
+        areaVal = matchField([
+          /govt\.?\s*value[\s\S]{0,250}?land\s*([0-9]+(?:\.[0-9]+)?)\s*decimal/i,
+          /area\s*of\s*the\s*actual\s*measurement[^0-9]*([0-9]+(?:\.[0-9]+)?)/i,
+          /land\s*([0-9]+(?:\.[0-9]+)?)\s*decimal/i
+        ]);
+      }
+
+      // Rate per Decimal from Present Market Value column (handles both piped and Mammoth space/newline-extracted tables)
+      var tableRateVal = '';
+      if (sec25Text) {
+        var rowMatches = [];
+        var re = /land\s*[0-9]+(?:\.[0-9]+)?\s*decimal[\s|\t\r\n]*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]+)?)[\s|\t\r\n]*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]+)?)/gi;
+        var rm;
+        while ((rm = re.exec(sec25Text)) !== null) {
+          var rNum = parseBdNum(rm[1]);
+          var vNum = parseBdNum(rm[2]);
+          if (rNum !== null && vNum !== null && rNum > 0) {
+            rowMatches.push({ rateStr: rm[1].trim(), rateNum: rNum, valNum: vNum });
+          }
+        }
+        if (rowMatches.length > 0) {
+          tableRateVal = rowMatches[0].rateStr;
+        }
+      }
+
+      // Flat sft rate & info (for apartment/flat valuation reports)
+      var flatRateMatch = cleanText.match(/(?:flat|apartment)[\s\S]{0,120}?(?:rate\s*(?:per\s*)?(?:sft|sq\.?\s*ft)|@\s*(?:tk\.?\s*)?)[:\s\-–]*([0-9,]+(?:\.[0-9]+)?)/i);
+      var flatSftMatch = cleanText.match(/(?:flat(?:\s*area)?|apartment)\s*[:\-–]?\s*([0-9.,]+\s*(?:sft|sq\.?\s*ft))/i);
+      var flatInfoVal = '';
+      if (flatSftMatch && flatRateMatch) {
+        flatInfoVal = flatSftMatch[1] + ' @ ' + flatRateMatch[1] + '/sft';
+      } else if (flatRateMatch) {
+        flatInfoVal = flatRateMatch[1] + '/sft';
+      } else if (flatSftMatch) {
+        flatInfoVal = flatSftMatch[1];
+      }
+      var flatPriceVal = matchField([/(?:flat\s*(?:price|value)|apartment\s*(?:price|value))\s*[:\-–]?\s*(?:tk\.?\s*)?([0-9,]+(?:\.[0-9]+)?)/i]);
+
+      var rateVal = tableRateVal || (flatRateMatch ? flatRateMatch[1] : '') || matchField([
+        /rate\s*per\s*decimal[\s\S]{0,80}?([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]+)?)/i,
+        /(?:average\s*rate|market\s*rate)\s*[:\-–]?\s*([0-9,]+(?:\.[0-9]+)?)/i
+      ]);
+
+      return {
+        name: nameVal,
+        reportNo: reportNoVal,
+        bankName: bankNameVal,
+        date: dateVal,
+        location: mouzaVal || fallbackLoc,
+        area: areaVal,
+        rate: rateVal,
+        marketValue: marketValRaw,
+        flatInfo: flatInfoVal,
+        flatPrice: flatPriceVal,
+        lat: matchField([/(?:lat|latitude)\s*[:\-–]\s*(-?\d+\.\d+)/i]) || (parsedCoord ? parsedCoord.lat : (coords ? coords[1] : '')),
+        lng: matchField([/(?:lng|lon|longitude)\s*[:\-–]\s*(-?\d+\.\d+)/i]) || (parsedCoord ? parsedCoord.lng : (coords ? coords[2] : ''))
+      };
+    }
+    function saveUploadedReport() {
+      var raw = document.getElementById('reportText').value || '';
+      if (!raw) return showToast('Report text ba file din');
+      addRecordAuto(extractRecordFromText(raw), true);
+      closeModal('uploadModal');
+      document.getElementById('reportText').value = '';
+      showToast('Report auto-saved & queued for Google Sync');
+      syncGoogleSheet(true);
+    }
+
+    function fillRefCurrentGPS() {
+      var input = document.getElementById('refCoord');
+      if (!navigator.geolocation) {
+        var saved = localStorage.getItem('land_val_saved_gps_v39');
+        if (saved && input) { input.value = saved; showToast('Recent saved GPS bosano hoyeche'); }
+        else showToast('Ei browser-e GPS support kore na');
+        return;
+      }
+      showToast('Current GPS coordinate neya hocche...');
+      navigator.geolocation.getCurrentPosition(function(pos) {
+        var c = pos.coords.latitude.toFixed(6) + ', ' + pos.coords.longitude.toFixed(6);
+        if (input) input.value = c;
+        try { localStorage.setItem('land_val_saved_gps_v39', c); } catch (e) {}
+        showToast('GPS coordinate set: ' + c);
+      }, function() {
+        var saved = localStorage.getItem('land_val_saved_gps_v39');
+        if (saved && input) { input.value = saved; showToast('Recent saved GPS bosano hoyeche'); }
+        else showToast('GPS permission din ba location on korun');
+      }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+    }
+    function submitRefRateForm(ev) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      var rateVal = (document.getElementById('refRateVal').value || '').trim();
+      var coordRaw = (document.getElementById('refCoord').value || '').trim();
+      var refNote = (document.getElementById('refNote').value || '').trim();
+      var coord = parseCoordQuery(coordRaw);
+      if (!coord) return showToast('Sothik GPS coordinate din (jemon 23.8103, 90.4125)');
+      addRecordAuto({
+        name: refNote ? ('Ref: ' + refNote) : 'Reference Rate',
+        reportNo: '',
+        bankName: '',
+        date: new Date().toLocaleDateString('en-GB').replace(/\//g, '.'),
+        location: refNote || 'Field Reference Rate',
+        area: '',
+        rate: rateVal,
+        marketValue: '',
+        flatInfo: '',
+        flatPrice: '',
+        isRefRate: true,
+        refNote: refNote,
+        lat: coord.lat,
+        lng: coord.lng
+      }, true);
+      closeModal('refRateModal');
+      document.getElementById('refRateVal').value = '';
+      document.getElementById('refCoord').value = '';
+      document.getElementById('refNote').value = '';
+      showToast('Reference Rate (Yellow Pin) save hoyeche!');
+      syncGoogleSheet(true);
+    }
+    function submitRateForm(ev) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      addRecordAuto({
+        name: document.getElementById('rName').value, reportNo: document.getElementById('rReport').value,
+        bankName: document.getElementById('rBank').value,
+        date: document.getElementById('rDate').value, location: document.getElementById('rLocation').value,
+        area: document.getElementById('rArea').value, rate: document.getElementById('rRate').value,
+        marketValue: document.getElementById('rMarketVal').value,
+        flatInfo: document.getElementById('rFlatInfo').value, flatPrice: document.getElementById('rFlatPrice').value,
+        lat: document.getElementById('rLat').value, lng: document.getElementById('rLng').value
+      }, true);
+      closeModal('rateModal');
+      showToast('Rate saved & pinned');
+      syncGoogleSheet(true);
+    }
+    function openEditModal() {
+      if (!currentDetailRec) return showToast('Age ekta pin select korun');
+      document.getElementById('eName').value = currentDetailRec.name || '';
+      document.getElementById('eReport').value = currentDetailRec.reportNo || '';
+      document.getElementById('eBank').value = currentDetailRec.bankName || '';
+      document.getElementById('eDate').value = currentDetailRec.date || '';
+      document.getElementById('eLocation').value = currentDetailRec.location || '';
+      document.getElementById('eArea').value = currentDetailRec.area || '';
+      document.getElementById('eRate').value = currentDetailRec.rate || '';
+      document.getElementById('eMarketVal').value = currentDetailRec.marketValue || '';
+      document.getElementById('eFlatInfo').value = currentDetailRec.flatInfo || '';
+      document.getElementById('eFlatPrice').value = currentDetailRec.flatPrice || '';
+      document.getElementById('eLat').value = currentDetailRec.lat != null ? currentDetailRec.lat : '';
+      document.getElementById('eLng').value = currentDetailRec.lng != null ? currentDetailRec.lng : '';
+      openModal('editModal');
+    }
+    function submitEditForm(ev) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      if (!currentDetailRec) return;
+      var lat = parseNum(document.getElementById('eLat').value);
+      var lng = parseNum(document.getElementById('eLng').value);
+      currentDetailRec.name = document.getElementById('eName').value;
+      currentDetailRec.reportNo = document.getElementById('eReport').value;
+      currentDetailRec.bankName = document.getElementById('eBank').value;
+      currentDetailRec.date = document.getElementById('eDate').value;
+      currentDetailRec.location = document.getElementById('eLocation').value;
+      currentDetailRec.area = document.getElementById('eArea').value;
+      currentDetailRec.rate = document.getElementById('eRate').value;
+      currentDetailRec.marketValue = document.getElementById('eMarketVal').value;
+      currentDetailRec.flatInfo = document.getElementById('eFlatInfo').value;
+      currentDetailRec.flatPrice = document.getElementById('eFlatPrice').value;
+      currentDetailRec.lat = (lat !== null && lat >= -90 && lat <= 90) ? lat : currentDetailRec.lat;
+      currentDetailRec.lng = (lng !== null && lng >= -180 && lng <= 180) ? lng : currentDetailRec.lng;
+      pendingQueue.unshift(currentDetailRec);
+      saveLocalState();
+      applyFilter(false);
+      renderDetail(currentDetailRec);
+      closeModal('editModal');
+      showToast('Details updated & queued for Google Sync');
+      syncGoogleSheet(true);
+    }
+    function exportCsv() {
+      var header = ['Name','Report Number','Bank Name','Date','Location','Land Area (Decimal)','Rate per Decimal (Tk.)','Present Market Value (Tk.)','Flat sft & Rate','Flat Price (Tk.)','Latitude','Longitude'];
+      var lines = [header.join(',')];
+      records.forEach(function(r) {
+        lines.push([r.name, r.reportNo, r.bankName, r.date, r.location, r.area, r.rate, r.marketValue, r.flatInfo, r.flatPrice, r.lat, r.lng].map(function(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(','));
+      });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' }));
+      a.download = 'Land_Valuation_Sync.csv';
+      a.click();
+    }
+    function parseGvizRows(resp, isRefTab) {
+      if (!resp || !resp.table) return [];
+      return (resp.table.rows || []).map(function(r) {
+        var raw = (r.c || []).map(function(c) { return c ? (c.f != null ? c.f : c.v) : ''; });
+        if (isRefTab) {
+          var rLat = parseNum(raw[4]), rLng = parseNum(raw[5]);
+          return {
+            name: raw[0] || 'Reference Rate',
+            reportNo: '',
+            bankName: '',
+            date: raw[1] || '',
+            location: raw[2] || '',
+            area: '',
+            rate: raw[3] || '',
+            forcedRate: '',
+            govtRate: '',
+            marketValue: '',
+            flatInfo: '',
+            flatPrice: '',
+            isRefRate: true,
+            refNote: raw[2] || '',
+            lat: (rLat !== null && rLat >= -90 && rLat <= 90) ? rLat : null,
+            lng: (rLng !== null && rLng >= -180 && rLng <= 180) ? rLng : null
+          };
+        }
+        var lat = parseNum(raw[8]), lng = parseNum(raw[9]);
+        return {
+          name: raw[0] || '',
+          reportNo: raw[1] || '',
+          bankName: '',
+          date: raw[2] || '',
+          location: raw[3] || '',
+          area: raw[4] || '',
+          rate: raw[5] || '',
+          forcedRate: raw[6] || '',
+          govtRate: raw[7] || '',
+          marketValue: '',
+          flatInfo: '',
+          flatPrice: '',
+          isRefRate: false,
+          refNote: '',
+          lat: (lat !== null && lat >= -90 && lat <= 90) ? lat : null,
+          lng: (lng !== null && lng >= -180 && lng <= 180) ? lng : null
+        };
+      }).filter(function(rec) { return rec.lat !== null && rec.lng !== null; });
+    }
+    function loadGvizScript(sheetParam, handlerName) {
+      var s = document.createElement('script');
+      var q = sheetParam ? ('&sheet=' + encodeURIComponent(sheetParam)) : '';
+      s.src = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/gviz/tq?tqx=out:json;responseHandler:' + handlerName + q + '&_=' + (new Date()).getTime();
+      document.body.appendChild(s);
+    }
+    var sheet1Cache = [], refSheetCache = [];
+    function mergeFetchedSheets() {
+      var combined = [];
+      function pushUnique(arr) {
+        arr.forEach(function(r) {
+          var exists = combined.some(function(c) { return isSameCoord(c, r); });
+          if (!exists) combined.push(r);
+        });
+      }
+      pushUnique(pendingQueue);
+      pushUnique(sheet1Cache);
+      pushUnique(refSheetCache);
+      if (combined.length > 0) {
+        records = combined;
+        saveLocalState();
+        applyFilter(!hasLoadedSheet);
+        hasLoadedSheet = true;
+      }
+    }
+    function fetchSheetLive(silent) {
+      clearTimeout(sheetTimer);
+      window.onSheet1Loaded = function(resp) {
+        clearTimeout(sheetTimer);
+        var rows = parseGvizRows(resp, false);
+        if (rows.length > 0) {
+          sheet1Cache = rows;
+          mergeFetchedSheets();
+          if (!silent) showToast('Loaded ' + rows.length + ' from land value with Report Reference + ' + refSheetCache.length + ' from Unauthorised reference');
+        } else {
+          loadGvizScript('', 'onSheetDefaultLoaded');
+        }
+      };
+      window.onSheetDefaultLoaded = function(resp) {
+        var rows = parseGvizRows(resp, false);
+        if (rows.length > 0) {
+          sheet1Cache = rows;
+          mergeFetchedSheets();
+        }
+      };
+      window.onRefSheetLoaded = function(resp) {
+        var rows = parseGvizRows(resp, true);
+        if (rows.length > 0) {
+          refSheetCache = rows;
+          mergeFetchedSheets();
+        }
+      };
+      loadGvizScript(REPORT_SHEET_NAME, 'onSheet1Loaded');
+      loadGvizScript(REF_SHEET_NAME, 'onRefSheetLoaded');
+      sheetTimer = setTimeout(function() {
+        if (!hasLoadedSheet) loadGvizScript('', 'onSheetDefaultLoaded');
+      }, 2500);
+    }
+    function syncGoogleSheet(silent) {
+      var url = localStorage.getItem(WEBHOOK_KEY) || DEFAULT_WEBHOOK_URL;
+      fetchSheetLive(silent);
+      if (!url) { if (!silent) showToast('Sheet reloaded (Webhook URL set korun)'); return; }
+      var allToSync = pendingQueue.length > 0 ? pendingQueue.slice() : [];
+      if (allToSync.length === 0) { if (!silent) showToast('Sheet reloaded (no new pending rows)'); return; }
+      var reportBatch = allToSync.filter(function(r) { return !r.isRefRate; });
+      var refBatch = allToSync.filter(function(r) { return !!r.isRefRate; });
+      var doneCount = 0, totalBatches = (reportBatch.length ? 1 : 0) + (refBatch.length ? 1 : 0);
+      function postBatch(sheetName, batch) {
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', url, true);
+        xhr.setRequestHeader('Content-Type', 'text/plain;charset=utf-8');
+        xhr.onload = function() {
+          doneCount++;
+          if (doneCount >= totalBatches) {
+            pendingQueue = [];
+            saveLocalState();
+            showToast('Auto-synced to ' + REPORT_SHEET_NAME + ' & ' + REF_SHEET_NAME);
+          }
+        };
+        xhr.onerror = function() { showToast('Sync failed; kept in Pending queue'); };
+        xhr.send(JSON.stringify({ sheetId: SHEET_ID, sheetName: sheetName, records: batch }));
+      }
+      if (reportBatch.length) postBatch(REPORT_SHEET_NAME, reportBatch);
+      if (refBatch.length) postBatch(REF_SHEET_NAME, refBatch);
+    }
+    window.addEventListener('beforeunload', function() {
+      var url = localStorage.getItem(WEBHOOK_KEY) || DEFAULT_WEBHOOK_URL;
+      if (!url || !pendingQueue.length || !navigator.sendBeacon) return;
+      var reportBatch = pendingQueue.filter(function(r) { return !r.isRefRate; });
+      var refBatch = pendingQueue.filter(function(r) { return !!r.isRefRate; });
+      if (reportBatch.length) {
+        navigator.sendBeacon(url, new Blob([JSON.stringify({ sheetId: SHEET_ID, sheetName: REPORT_SHEET_NAME, records: reportBatch })], { type: 'text/plain;charset=utf-8' }));
+      }
+      if (refBatch.length) {
+        navigator.sendBeacon(url, new Blob([JSON.stringify({ sheetId: SHEET_ID, sheetName: REF_SHEET_NAME, records: refBatch })], { type: 'text/plain;charset=utf-8' }));
+      }
+    });
+    var deferredInstallPrompt = null;
+    function initPwaInstall() {
+      try {
+        var manifest = {
+          name: document.title || 'RateMap Valuation',
+          short_name: 'RateMap',
+          start_url: location.href,
+          display: 'standalone',
+          background_color: '#0f172a',
+          theme_color: '#0f172a',
+          icons: [
+            {
+              src: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="36" fill="#0f9d58"/><path d="M96 30c-31.5 0-57 25.5-57 57 0 42 57 75 57 75s57-33 57-75c0-31.5-25.5-57-57-57zm0 78a21 21 0 1 1 0-42 21 21 0 0 1 0 42z" fill="#fff"/></svg>'),
+              sizes: '192x192',
+              type: 'image/svg+xml'
+            }
+          ]
+        };
+        var blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+        var link = document.getElementById('pwaManifestLink');
+        if (link) link.href = URL.createObjectURL(blob);
+      } catch (e) {}
+
+      window.addEventListener('beforeinstallprompt', function(e) {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        var btn = document.getElementById('installBtn');
+        if (btn) btn.style.display = 'inline-block';
+      });
+
+      window.addEventListener('appinstalled', function() {
+        deferredInstallPrompt = null;
+        var btn = document.getElementById('installBtn');
+        if (btn) btn.style.display = 'none';
+        showToast('App installed!');
+      });
+
+      if ('serviceWorker' in navigator && location.protocol === 'https:') {
+        var swCode = "self.addEventListener('install', function(e) { self.skipWaiting(); }); self.addEventListener('activate', function(e) { e.waitUntil(self.clients.claim()); });";
+        var swBlob = new Blob([swCode], { type: 'application/javascript' });
+        navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(function() {});
+      }
+    }
+    function triggerInstallApp() {
+      var btn = document.getElementById('installBtn');
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        deferredInstallPrompt.userChoice.then(function(choice) {
+          if (choice && choice.outcome === 'accepted') {
+            showToast('Installing app...');
+          }
+          deferredInstallPrompt = null;
+          if (btn) btn.style.display = 'none';
+        });
+      } else {
+        showToast('Browser menu theke "Add to Home screen / Install app" din');
+      }
+    }
+    window.onload = function() {
+      ensureMap();
+      try { pendingQueue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch (e) { pendingQueue = []; }
+      try {
+        var cached = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+        if (cached && cached.length) {
+          records = cached;
+          applyFilter(true);
+        }
+      } catch (e) {}
+      var gpsEl = document.getElementById('gpsBtn');
+      if (gpsEl) { gpsEl.style.display = 'flex'; gpsEl.style.visibility = 'visible'; gpsEl.style.opacity = '1'; }
+      initPwaInstall();
+      updateBadges();
+      fetchSheetLive(true);
+      setInterval(function() {
+        if (document.hidden) return;
+        if (pendingQueue.length > 0 && (localStorage.getItem(WEBHOOK_KEY) || DEFAULT_WEBHOOK_URL)) {
+          syncGoogleSheet(true);
+        } else {
+          fetchSheetLive(true);
+        }
+      }, 60000);
+      window.addEventListener('online', function() { syncGoogleSheet(true); });
+      document.addEventListener('visibilitychange', function() {
+        if (!document.hidden) {
+          if (pendingQueue.length > 0 && (localStorage.getItem(WEBHOOK_KEY) || DEFAULT_WEBHOOK_URL)) {
+            syncGoogleSheet(true);
+          } else {
+            fetchSheetLive(true);
+          }
+        }
+      });
+    };
+  </script>
+</body>
+</html>
