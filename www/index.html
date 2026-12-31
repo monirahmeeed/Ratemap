@@ -92,7 +92,7 @@
     .pin-icon { background: transparent; border: 0; }
     .gps-dot-icon { background: transparent; border: 0; }
     .blogger-hidden { display: none; }
-  
+
     /* Android WebView Hardware Acceleration & Smoothness */
     #map, .gm-top, .drawer, .layer-fab, .gps-fab { will-change: transform; transform: translateZ(0); }
     .gm-chips { -webkit-overflow-scrolling: touch; scroll-behavior: smooth; }
@@ -131,7 +131,7 @@
     <div class='sheet-handle'></div>
     <div class='drawer-head'>
       <span>Pin Details &amp; Rates</span>
-      <button class='close-btn' onclick='toggleDrawer()' type='button'>x</button>
+      <button class='close-btn' id='detailCloseBtn' onclick='forceCloseDrawer(event)' type='button'>x</button>
     </div>
     <div class='drawer-body' id='detailContent'>
       <div style='color:#64748b;font-size:13px;'>Map-er je kono pin-e click korun—rate, area ar valuation details ekhane dekhabe.</div>
@@ -237,8 +237,9 @@
   <button class='layer-fab' id='layerBtn' onclick='toggleMapLayer()' title='Switch Satellite/Street' type='button'>Map</button>
   <button class='gps-fab' id='gpsBtn' onclick='locateUserGPS()' title='Current GPS Location' aria-label='Current GPS Location' type='button'><svg fill="none" height="24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24" width="24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg></button>
   <div class='toast' id='toast'></div>
+
   <script>
-var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
+    var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
     var REPORT_SHEET_NAME = 'land value with Report Reference';
     var REF_SHEET_NAME = 'Unauthorised reference';
     var STORAGE_KEY = 'land_val_records_v39';
@@ -269,9 +270,42 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
     function closeModal(id) { document.getElementById(id).className = 'modal-backdrop'; }
     function toggleDrawer() {
       var d = document.getElementById('detailDrawer');
-      d.className = (d.className.indexOf('open') === -1) ? 'drawer open' : 'drawer';
-      if (map) setTimeout(function() { map.invalidateSize(); }, 150);
+      if (!d) return;
+      var isOpen = d.classList.contains('open');
+      if (isOpen) {
+        forceCloseDrawer();
+      } else {
+        d.style.display = 'block';
+        d.style.visibility = 'visible';
+        d.style.pointerEvents = 'auto';
+        d.classList.add('open');
+        requestAnimationFrame(function() {
+          d.style.transform = 'translateY(0)';
+          d.style.webkitTransform = 'translateY(0)';
+        });
+        if (map) setTimeout(function() { map.invalidateSize(); }, 150);
+      }
     }
+    function forceCloseDrawer(e) {
+      if (e) {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
+      }
+      var d = document.getElementById('detailDrawer') || document.querySelector('.drawer');
+      if (!d) return;
+      d.classList.remove('open', 'active', 'show');
+      d.style.transform = 'translateY(110%)';
+      d.style.webkitTransform = 'translateY(110%)';
+      d.style.pointerEvents = 'none';
+      d.style.visibility = 'hidden';
+      setTimeout(function() {
+        if (!d.classList.contains('open')) {
+          d.style.display = 'none';
+        }
+      }, 180);
+    }
+    window.forceCloseDrawer = forceCloseDrawer;
+
     function updateBadges() {
       var pb = document.getElementById('pinBadge');
       var qb = document.getElementById('queueBadge');
@@ -439,7 +473,7 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
         }
         map.setView([lat, lng], LOCAL_AREA_ZOOM, { animate: true });
         showToast('GPS location set hoyeche');
-      }, function(err) {
+      }, function() {
         if (btn) btn.className = 'gps-fab';
         showToast('GPS permission din ba location off ache');
       }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
@@ -472,7 +506,16 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
       map.setView([ref.rec.lat, ref.rec.lng], Math.min(MAX_AREA_ZOOM, Math.max(map.getZoom(), LOCAL_AREA_ZOOM)), { animate: true });
       renderDetail(ref.rec);
       var d = document.getElementById('detailDrawer');
-      if (d) d.className = 'drawer open';
+      if (d) {
+        d.style.display = 'block';
+        d.style.visibility = 'visible';
+        d.style.pointerEvents = 'auto';
+        d.classList.add('open');
+        requestAnimationFrame(function() {
+          d.style.transform = 'translateY(0)';
+          d.style.webkitTransform = 'translateY(0)';
+        });
+      }
       if (map) setTimeout(function() { map.invalidateSize(); }, 150);
     }
     function renderPins(list, fitBoundsFlag) {
@@ -503,8 +546,6 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
         .replace(/[\u2212\u2013\u2014]/g, '-')
         .replace(/[\u00A0\u200B\uFEFF]/g, ' ')
         .replace(/^\s+|\s+$/g, '');
-
-      // Google Maps URL with @lat,lng or ?q=lat,lng or query=lat,lng
       var urlM = s.match(/(?:@|[?&](?:q|query|ll|center)=)\s*([+-]?\d{1,2}(?:\.\d+)?)\s*,\s*([+-]?\d{1,3}(?:\.\d+)?)/i);
       if (urlM) {
         var uLat = parseFloat(urlM[1]), uLng = parseFloat(urlM[2]);
@@ -512,8 +553,6 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
           return { lat: uLat, lng: uLng };
         }
       }
-
-      // Decimal with optional N/S/E/W: e.g. 23.709484° N, 90.380216° E or 23.709484, 90.380216
       var dirDec = s.match(/([+-]?\d{1,2}(?:\.\d+)?)\s*°?\s*([NS])?\s*[,;\/\s]+\s*([+-]?\d{1,3}(?:\.\d+)?)\s*°?\s*([EW])?/i);
       if (dirDec && (dirDec[2] || dirDec[4] || s.indexOf(',') !== -1 || s.indexOf(';') !== -1 || /^\s*[+-]?\d{1,2}\.\d+\s+[+-]?\d{1,3}\.\d+\s*$/.test(s))) {
         var dLat = parseFloat(dirDec[1]), dLng = parseFloat(dirDec[3]);
@@ -523,8 +562,6 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
           return { lat: dLat, lng: dLng };
         }
       }
-
-      // DMS / DM format: 23°48'37.1"N 90°24'45.0"E or 23 48 37.1 N 90 24 45.0 E
       var dmsRegex = /([+-]?\d{1,3})\s*(?:°|deg|d|\s)\s*(\d{1,2})\s*(?:'|′|m|\s)\s*(\d{1,2}(?:\.\d+)?)?\s*(?:"|″|s)?\s*([NSEW])/gi;
       var parts = [], m;
       while ((m = dmsRegex.exec(s)) !== null) {
@@ -877,12 +914,9 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
                     done++;
                     if (done === total) {
                       var fullText = pagesText.join('\n');
-                      var rt1 = document.getElementById('reportText'); if (rt1) rt1.value = fullText;
                       var rec = extractRecordFromText(fullText);
                       addRecordAuto(rec, true);
                       if (statusEl) statusEl.innerHTML = 'Auto extracted & saved from PDF!';
-                      closeModal('uploadModal');
-                      var rt1c = document.getElementById('reportText'); if (rt1c) rt1c.value = '';
                       showToast('PDF theke auto-extract & save hoyeche!');
                       syncGoogleSheet(true);
                     }
@@ -904,12 +938,9 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
         fr2.onload = function(e) {
           mammoth.extractRawText({ arrayBuffer: e.target.result }).then(function(result) {
             var fullText2 = result.value || '';
-            var rt2 = document.getElementById('reportText'); if (rt2) rt2.value = fullText2;
             var rec2 = extractRecordFromText(fullText2);
             addRecordAuto(rec2, true);
             if (statusEl) statusEl.innerHTML = 'Auto extracted & saved from DOCX!';
-            closeModal('uploadModal');
-            var rt2c = document.getElementById('reportText'); if (rt2c) rt2c.value = '';
             showToast('DOCX theke auto-extract & save hoyeche!');
             syncGoogleSheet(true);
           }).catch(function(err) {
@@ -923,8 +954,6 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
           var csvText = e.target.result || '';
           var stats = importCsvRecords(csvText);
           if (statusEl) statusEl.innerHTML = 'CSV Imported: ' + stats.added + ' new, ' + stats.updated + ' updated (no duplicates)';
-          closeModal('uploadModal');
-          var rt3c = document.getElementById('reportText'); if (rt3c) rt3c.value = '';
           if (ev.target) ev.target.value = '';
           showToast('CSV done: ' + stats.added + ' new, ' + stats.updated + ' updated');
           syncGoogleSheet(true);
@@ -934,12 +963,9 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
         var reader = new FileReader();
         reader.onload = function(e) {
           var fullText3 = e.target.result || '';
-          var rt3 = document.getElementById('reportText'); if (rt3) rt3.value = fullText3;
           var rec3 = extractRecordFromText(fullText3);
           addRecordAuto(rec3, true);
           if (statusEl) statusEl.innerHTML = 'Auto extracted & saved!';
-          closeModal('uploadModal');
-          var rt3c = document.getElementById('reportText'); if (rt3c) rt3c.value = '';
           showToast('File theke auto-extract & save hoyeche!');
           syncGoogleSheet(true);
         };
@@ -960,27 +986,20 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
         var n = parseFloat(String(str).replace(/[^0-9.]/g, ''));
         return isNaN(n) ? null : n;
       }
-
-      // Coordinates: prioritize Google co-ordinate no- / lat,lng patterns
       var coordMatch = cleanText.match(/(?:google\s*co-?ordinate(?:\s*no\.?)?|coordinates?|gps)\s*[:\-–]?\s*([+-]?\d{1,2}\.\d{3,8})\s*,\s*([+-]?\d{1,3}\.\d{3,8})/i);
       var parsedCoord = coordMatch ? { lat: coordMatch[1], lng: coordMatch[2] } : parseCoordQuery(cleanText);
       var coords = cleanText.match(/(-?\d{1,2}\.\d{3,8})\s*[, ]\s*(-?\d{1,3}\.\d{3,8})/);
 
-      // Client / Account Name
       var nameVal = matchField([
         /(?:client\s*name|a\/c\.?|account)\s*[:\-–]?\s*([A-Za-z0-9&.,'\-\s]{2,80}?)(?=\s*(?:business\s*address|phone|proprietor|sl\.?\s*no|our\s*ref|dated|\r|\n|$))/i,
         /owned\s*by\s+([A-Za-z0-9&.,'\-\s]{2,60}?)(?=\s*(?:a\/c\.?|sl\.?\s*no|\r|\n|$))/i
       ]);
-
-      // Report No
       var reportNoVal = matchField([
         /(?:our\s*ref(?:\s*no)?|report\s*(?:no|number))\s*[:\-–]?\s*(CEI\/[A-Z0-9\-\/]+)/i,
         /(CEI\/VL\/\d{4}\/\d+(?:[-\/]\d+)?)/i
       ]);
-
-      // Bank Name: strictly clean short bank name (e.g., BRAC Bank, City Bank, Dutch-Bangla Bank)
       var bankRaw = matchField([
-        /\b((?:[A-Z][A-Za-z0-9&.'-]*\s+){0,3}(?:BRAC|City|Dutch-Bangla|Islami|Eastern|Prime|Pubali|Mutual\s+Trust|Standard|UCB|United\s+Commercial| Mercantile|National|Southeast| Jamuna|Agrani|Sonali|Janata|Rupali|Bank\s+Asia|One|Premier|Trust|AB| Dhaka|IFIC|NCC|Social\s+Islami|EXIM|Al-Arafah|First\s+Security)\s+Bank)(?=\s*(?:PLC|Ltd\.?|Limited|,|\r|\n|$))/i,
+        /\b((?:[A-Z][A-Za-z0-9&.'-]*\s+){0,3}(?:BRAC|City|Dutch-Bangla|Islami|Eastern|Prime|Pubali|Mutual\s+Trust|Standard|UCB|United\s+Commercial|Mercantile|National|Southeast|Jamuna|Agrani|Sonali|Janata|Rupali|Bank\s+Asia|One|Premier|Trust|AB|Dhaka|IFIC|NCC|Social\s+Islami|EXIM|Al-Arafah|First\s+Security)\s+Bank)(?=\s*(?:PLC|Ltd\.?|Limited|,|\r|\n|$))/i,
         /\b([A-Z][A-Za-z&.'-]{1,25}(?:\s+[A-Z][A-Za-z&.'-]{1,20}){0,2}\s+Bank)(?=\s*(?:PLC|Ltd\.?|Limited|,|\r|\n|$))/i
       ]);
       var bankNameVal = bankRaw
@@ -988,13 +1007,9 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
         .replace(/\s+(?:PLC|Ltd\.?|Limited)$/i, '')
         .replace(/\s+/g, ' ')
         .trim();
-
-      // Date
       var dateVal = matchField([
         /(?:dated|date)\s*[:\-–]?\s*(\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4}|\d{1,2}\s+[A-Za-z]+,?\s+\d{4})/i
       ]);
-
-      // Mouza / Location
       function cleanMouza(val) {
         if (!val) return '';
         return String(val)
@@ -1011,18 +1026,12 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
         /situated\s+at\s+([^\r\n|]+?)(?=\s+as\s+far\s+as\s+possible|\r|\n|$)/i,
         /(?:location|address|site)\s*[:\-–]\s*([^\r\n|]+)/i
       ]);
-
-      // Present Market Value (Section 25 Total -> fallback to Abridgement Total -> first Present Market value)
       var sec25Match = cleanText.match(/(?:25\s*[|\s]*present\s*market\s*value|present\s*market\s*value)([\s\S]{0,700}?)(?=26\s*[|\s]*forced|forced\s*sale|inwards|$)/i);
       var sec25Text = sec25Match ? sec25Match[1] : '';
-
       var marketValRaw = matchField([
         /present\s*market\s*value[\s\S]{0,700}?total[:\s|\t]*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]+)?)/i,
         /abridgement[\s\S]{0,500}?total[:\s|\t]*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]+)?)/i
       ]);
-      var marketValNum = parseBdNum(marketValRaw);
-
-      // Land Area (decimal): sum of land items in Present Market Value block if multiple
       var areaVal = '';
       if (sec25Text) {
         var landMatches = sec25Text.match(/land\s*([0-9]+(?:\.[0-9]+)?)\s*decimal/gi);
@@ -1042,68 +1051,28 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
           /land\s*([0-9]+(?:\.[0-9]+)?)\s*decimal/i
         ]);
       }
-
-      // Rate per Decimal from Present Market Value column (handles both piped and Mammoth space/newline-extracted tables)
       var tableRateVal = '';
       if (sec25Text) {
-        var rowMatches = [];
         var re = /land\s*[0-9]+(?:\.[0-9]+)?\s*decimal[\s|\t\r\n]*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]+)?)[\s|\t\r\n]*([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]+)?)/gi;
-        var rm;
-        while ((rm = re.exec(sec25Text)) !== null) {
-          var rNum = parseBdNum(rm[1]);
-          var vNum = parseBdNum(rm[2]);
-          if (rNum !== null && vNum !== null && rNum > 0) {
-            rowMatches.push({ rateStr: rm[1].trim(), rateNum: rNum, valNum: vNum });
-          }
-        }
-        if (rowMatches.length > 0) {
-          tableRateVal = rowMatches[0].rateStr;
-        }
+        var rm = re.exec(sec25Text);
+        if (rm && parseBdNum(rm[1]) > 0) tableRateVal = rm[1].trim();
       }
-
-      // Flat sft rate & info (for apartment/flat valuation reports)
       var flatRateMatch = cleanText.match(/(?:flat|apartment)[\s\S]{0,120}?(?:rate\s*(?:per\s*)?(?:sft|sq\.?\s*ft)|@\s*(?:tk\.?\s*)?)[:\s\-–]*([0-9,]+(?:\.[0-9]+)?)/i);
       var flatSftMatch = cleanText.match(/(?:flat(?:\s*area)?|apartment)\s*[:\-–]?\s*([0-9.,]+\s*(?:sft|sq\.?\s*ft))/i);
-      var flatInfoVal = '';
-      if (flatSftMatch && flatRateMatch) {
-        flatInfoVal = flatSftMatch[1] + ' @ ' + flatRateMatch[1] + '/sft';
-      } else if (flatRateMatch) {
-        flatInfoVal = flatRateMatch[1] + '/sft';
-      } else if (flatSftMatch) {
-        flatInfoVal = flatSftMatch[1];
-      }
+      var flatInfoVal = flatSftMatch && flatRateMatch ? (flatSftMatch[1] + ' @ ' + flatRateMatch[1] + '/sft') : (flatRateMatch ? (flatRateMatch[1] + '/sft') : (flatSftMatch ? flatSftMatch[1] : ''));
       var flatPriceVal = matchField([/(?:flat\s*(?:price|value)|apartment\s*(?:price|value))\s*[:\-–]?\s*(?:tk\.?\s*)?([0-9,]+(?:\.[0-9]+)?)/i]);
-
       var rateVal = tableRateVal || (flatRateMatch ? flatRateMatch[1] : '') || matchField([
         /rate\s*per\s*decimal[\s\S]{0,80}?([0-9]{1,3}(?:,[0-9]{2,3})+(?:\.[0-9]+)?)/i,
         /(?:average\s*rate|market\s*rate)\s*[:\-–]?\s*([0-9,]+(?:\.[0-9]+)?)/i
       ]);
-
       return {
-        name: nameVal,
-        reportNo: reportNoVal,
-        bankName: bankNameVal,
-        date: dateVal,
-        location: mouzaVal || fallbackLoc,
-        area: areaVal,
-        rate: rateVal,
-        marketValue: marketValRaw,
-        flatInfo: flatInfoVal,
-        flatPrice: flatPriceVal,
+        name: nameVal, reportNo: reportNoVal, bankName: bankNameVal, date: dateVal,
+        location: mouzaVal || fallbackLoc, area: areaVal, rate: rateVal,
+        marketValue: marketValRaw, flatInfo: flatInfoVal, flatPrice: flatPriceVal,
         lat: matchField([/(?:lat|latitude)\s*[:\-–]\s*(-?\d+\.\d+)/i]) || (parsedCoord ? parsedCoord.lat : (coords ? coords[1] : '')),
         lng: matchField([/(?:lng|lon|longitude)\s*[:\-–]\s*(-?\d+\.\d+)/i]) || (parsedCoord ? parsedCoord.lng : (coords ? coords[2] : ''))
       };
     }
-    function saveUploadedReport() {
-      var raw = document.getElementById('reportText').value || '';
-      if (!raw) return showToast('Report text ba file din');
-      addRecordAuto(extractRecordFromText(raw), true);
-      closeModal('uploadModal');
-      document.getElementById('reportText').value = '';
-      showToast('Report auto-saved & queued for Google Sync');
-      syncGoogleSheet(true);
-    }
-
     function fillRefCurrentGPS() {
       var input = document.getElementById('refCoord');
       if (!navigator.geolocation) {
@@ -1133,19 +1102,11 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
       if (!coord) return showToast('Sothik GPS coordinate din (jemon 23.8103, 90.4125)');
       addRecordAuto({
         name: refNote ? ('Ref: ' + refNote) : 'Reference Rate',
-        reportNo: '',
-        bankName: '',
+        reportNo: '', bankName: '',
         date: new Date().toLocaleDateString('en-GB').replace(/\//g, '.'),
         location: refNote || 'Field Reference Rate',
-        area: '',
-        rate: rateVal,
-        marketValue: '',
-        flatInfo: '',
-        flatPrice: '',
-        isRefRate: true,
-        refNote: refNote,
-        lat: coord.lat,
-        lng: coord.lng
+        area: '', rate: rateVal, marketValue: '', flatInfo: '', flatPrice: '',
+        isRefRate: true, refNote: refNote, lat: coord.lat, lng: coord.lng
       }, true);
       closeModal('refRateModal');
       document.getElementById('refRateVal').value = '';
@@ -1158,10 +1119,9 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
       if (ev && ev.preventDefault) ev.preventDefault();
       addRecordAuto({
         name: document.getElementById('rName').value, reportNo: document.getElementById('rReport').value,
-        bankName: document.getElementById('rBank').value,
-        date: document.getElementById('rDate').value, location: document.getElementById('rLocation').value,
-        area: document.getElementById('rArea').value, rate: document.getElementById('rRate').value,
-        marketValue: document.getElementById('rMarketVal').value,
+        bankName: document.getElementById('rBank').value, date: document.getElementById('rDate').value,
+        location: document.getElementById('rLocation').value, area: document.getElementById('rArea').value,
+        rate: document.getElementById('rRate').value, marketValue: document.getElementById('rMarketVal').value,
         flatInfo: document.getElementById('rFlatInfo').value, flatPrice: document.getElementById('rFlatPrice').value,
         lat: document.getElementById('rLat').value, lng: document.getElementById('rLng').value
       }, true);
@@ -1228,39 +1188,18 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
         if (isRefTab) {
           var rLat = parseNum(raw[4]), rLng = parseNum(raw[5]);
           return {
-            name: raw[0] || 'Reference Rate',
-            reportNo: '',
-            bankName: '',
-            date: raw[1] || '',
-            location: raw[2] || '',
-            area: '',
-            rate: raw[3] || '',
-            forcedRate: '',
-            govtRate: '',
-            marketValue: '',
-            flatInfo: '',
-            flatPrice: '',
-            isRefRate: true,
-            refNote: raw[2] || '',
+            name: raw[0] || 'Reference Rate', reportNo: '', bankName: '', date: raw[1] || '',
+            location: raw[2] || '', area: '', rate: raw[3] || '', forcedRate: '', govtRate: '',
+            marketValue: '', flatInfo: '', flatPrice: '', isRefRate: true, refNote: raw[2] || '',
             lat: (rLat !== null && rLat >= -90 && rLat <= 90) ? rLat : null,
             lng: (rLng !== null && rLng >= -180 && rLng <= 180) ? rLng : null
           };
         }
         var lat = parseNum(raw[8]), lng = parseNum(raw[9]);
         return {
-          name: raw[0] || '',
-          reportNo: raw[1] || '',
-          bankName: '',
-          date: raw[2] || '',
-          location: raw[3] || '',
-          area: raw[4] || '',
-          rate: raw[5] || '',
-          forcedRate: raw[6] || '',
-          govtRate: raw[7] || '',
-          marketValue: '',
-          flatInfo: '',
-          flatPrice: '',
-          isRefRate: false,
+          name: raw[0] || '', reportNo: raw[1] || '', bankName: '', date: raw[2] || '',
+          location: raw[3] || '', area: raw[4] || '', rate: raw[5] || '', forcedRate: raw[6] || '',
+          govtRate: raw[7] || '', marketValue: '', flatInfo: '', flatPrice: '', isRefRate: false,
           refNote: '',
           lat: (lat !== null && lat >= -90 && lat <= 90) ? lat : null,
           lng: (lng !== null && lng >= -180 && lng <= 180) ? lng : null
@@ -1307,17 +1246,11 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
       };
       window.onSheetDefaultLoaded = function(resp) {
         var rows = parseGvizRows(resp, false);
-        if (rows.length > 0) {
-          sheet1Cache = rows;
-          mergeFetchedSheets();
-        }
+        if (rows.length > 0) { sheet1Cache = rows; mergeFetchedSheets(); }
       };
       window.onRefSheetLoaded = function(resp) {
         var rows = parseGvizRows(resp, true);
-        if (rows.length > 0) {
-          refSheetCache = rows;
-          mergeFetchedSheets();
-        }
+        if (rows.length > 0) { refSheetCache = rows; mergeFetchedSheets(); }
       };
       loadGvizScript(REPORT_SHEET_NAME, 'onSheet1Loaded');
       loadGvizScript(REF_SHEET_NAME, 'onRefSheetLoaded');
@@ -1366,55 +1299,24 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
     });
     var deferredInstallPrompt = null;
     function initPwaInstall() {
-      try {
-        var manifest = {
-          name: document.title || 'RateMap Valuation',
-          short_name: 'RateMap',
-          start_url: location.href,
-          display: 'standalone',
-          background_color: '#0f172a',
-          theme_color: '#0f172a',
-          icons: [
-            {
-              src: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="36" fill="#0f9d58"/><path d="M96 30c-31.5 0-57 25.5-57 57 0 42 57 75 57 75s57-33 57-75c0-31.5-25.5-57-57-57zm0 78a21 21 0 1 1 0-42 21 21 0 0 1 0 42z" fill="#fff"/></svg>'),
-              sizes: '192x192',
-              type: 'image/svg+xml'
-            }
-          ]
-        };
-        var blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
-        var link = document.getElementById('pwaManifestLink');
-        if (link) link.href = URL.createObjectURL(blob);
-      } catch (e) {}
-
       window.addEventListener('beforeinstallprompt', function(e) {
         e.preventDefault();
         deferredInstallPrompt = e;
         var btn = document.getElementById('installBtn');
         if (btn) btn.style.display = 'inline-block';
       });
-
       window.addEventListener('appinstalled', function() {
         deferredInstallPrompt = null;
         var btn = document.getElementById('installBtn');
         if (btn) btn.style.display = 'none';
         showToast('App installed!');
       });
-
-      if ('serviceWorker' in navigator && location.protocol === 'https:') {
-        var swCode = "self.addEventListener('install', function(e) { self.skipWaiting(); }); self.addEventListener('activate', function(e) { e.waitUntil(self.clients.claim()); });";
-        var swBlob = new Blob([swCode], { type: 'application/javascript' });
-        navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(function() {});
-      }
     }
     function triggerInstallApp() {
       var btn = document.getElementById('installBtn');
       if (deferredInstallPrompt) {
         deferredInstallPrompt.prompt();
-        deferredInstallPrompt.userChoice.then(function(choice) {
-          if (choice && choice.outcome === 'accepted') {
-            showToast('Installing app...');
-          }
+        deferredInstallPrompt.userChoice.then(function() {
           deferredInstallPrompt = null;
           if (btn) btn.style.display = 'none';
         });
@@ -1432,6 +1334,12 @@ var SHEET_ID = '1PT_JbSJ_iW3QXrfvlhsYLzhw2CoRhnCW7n_iVwku9U0';
           applyFilter(true);
         }
       } catch (e) {}
+      var closeBtn = document.getElementById('detailCloseBtn') || document.querySelector('#detailDrawer .close-btn');
+      if (closeBtn) {
+        ['click', 'pointerup', 'touchend'].forEach(function(ev) {
+          closeBtn.addEventListener(ev, forceCloseDrawer, { passive: false });
+        });
+      }
       var gpsEl = document.getElementById('gpsBtn');
       if (gpsEl) { gpsEl.style.display = 'flex'; gpsEl.style.visibility = 'visible'; gpsEl.style.opacity = '1'; }
       initPwaInstall();
